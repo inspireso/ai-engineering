@@ -60,7 +60,7 @@ ai-engineering/
 │   ├── post-tool-use.sh
 │   ├── stop.sh
 │   └── user-prompt-submit.sh
-├── settings.json             # 默认插件设置（权限+环境变量）
+├── settings.json             # 参考配置（权限+环境变量；不会被插件自动加载）
 ├── shared/
 │   └── AGENTS.md             # 公用 Agent 规范
 ├── tools/                    # 各工具特有配置
