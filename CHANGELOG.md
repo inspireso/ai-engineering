@@ -4,10 +4,11 @@
 
 ### 修复
 
-- `hooks/pre-tool-use.sh` 新增 `/tmp` 删除例外：整条命令为简单命令、直接调用 `rm`（可带 `command` 前缀；程序名须为 `rm`，或以 `/` 开头且以 `/rm` 结尾的绝对路径，`./rm`、`subdir/rm` 等相对路径一律拦截）、含递归或强制选项（短选项组合含 `r`/`R`/`f`，或 `--recursive`/`--force`），且所有操作数均为 `/tmp/` 下的非空路径（不等于 `/tmp`、不含 `..` 段）时放行；匹配门槛同步覆盖路径形式的 `rm`，避免相对路径绕过 Python 判定；含分隔符、重定向、变量、命令替换、花括号的复合命令，尾斜杠操作数（符号链接可能被递归进目标），`/tmp//`、`/tmp/.` 等归一化后等于 `/tmp` 的写法，其它路径及无法解析的命令维持原有拦截（fail-closed）
-- 新增 `hooks/permission-request.sh` 与共享判定 `hooks/lib/tmp_rm_guard.py`：权限请求阶段对同一判定通过的 `/tmp` 内 `rm`（含不带递归/强制的普通 `rm`）自动返回 allow；其余命令不代答（含工作目录及其父目录的删除，避免绕过 critical-path 保护），仍按 `Bash(rm:*)` 询问（fail-closed）
+- `hooks/pre-tool-use.sh` 新增 `/tmp` 删除例外：仅当整条命令为简单命令、直接调用 `rm`（可带 `command` 前缀；程序名须为裸 `rm`，或 realpath 属于 `/bin/rm`、`/usr/bin/rm` 的绝对路径，`./rm`、`subdir/rm` 等相对路径一律拦截）、含递归或强制选项（短选项组合含 `r`/`R`/`f`，或 `--recursive`/`--force`），且所有操作数均为 `/tmp/` 下、realpath 后仍在 `/tmp` 内、不含 `..` 段与 `*` `?` `[` `]` 通配符的非空路径（不等于 `/tmp`）时放行；尾斜杠、符号链接逃逸、含分隔符/重定向/变量/命令替换/花括号的复合命令，以及无法解析的命令维持拦截（fail-closed）
+- 新增 `hooks/permission-request.sh` 与共享判定 `hooks/lib/tmp_rm_guard.py`：权限请求阶段对同一判定通过的 `/tmp` 内 `rm`（含不带递归/强制的普通 `rm`）自动返回 allow；其余命令不代答，仍按 `Bash(rm:*)` 询问；cwd 缺失、为空或非绝对路径时 fail-closed；工作目录、`CLAUDE_PROJECT_DIR` 及其父目录不代答，比较前统一 realpath（覆盖 macOS `/private/tmp`）
+- 所有 hook 的 JSON 解析统一使用 `python3 -I` 隔离模式，阻断会话 cwd 内恶意 `json.py` 劫持 hook 执行任意代码；`hooks/stop.sh`、`hooks/user-prompt-submit.sh` 同步修复
 - `tools/claude-code/settings.json`：移除会连带拦截 `/tmp` 的 `Bash(rm -rf:*)` deny，改为 `Bash(rm:*)` ask + `PermissionRequest` hook；非 `/tmp` 的 rm 继续需要确认，插件 `hooks/hooks.json` 同步注册该事件
-- 新增 `hooks/tests/pre-tool-use-test.sh` 与 `hooks/tests/permission-request-test.sh`：以 JSON 从 stdin 驱动 hook，分别覆盖放行/拦截 35 个样例与自动批准/不代答 23 个样例
+- 新增 `hooks/tests/pre-tool-use-test.sh`、`hooks/tests/permission-request-test.sh`、`hooks/tests/json-isolation-test.sh`：以 JSON 从 stdin 驱动 hook，分别覆盖放行/拦截 44 个样例、自动批准/不代答 34 个样例、JSON 解析隔离 3 个样例
 
 ## 1.3.0 (2026-11-20)
 
