@@ -12,8 +12,10 @@
       "Bash(mkdir:*)",
       "Bash(cat:*)"
     ],
+    "ask": [
+      "Bash(rm:*)"
+    ],
     "deny": [
-      "Bash(rm -rf:*)",
       "Bash(git push --force:*)"
     ]
   },
@@ -23,6 +25,14 @@
         "matcher": "Bash",
         "hooks": [
           { "type": "command", "command": "bash .claude/hooks/pre-tool-use.sh" }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "bash .claude/hooks/permission-request.sh" }
         ]
       }
     ],

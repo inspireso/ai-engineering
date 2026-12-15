@@ -56,7 +56,9 @@ ai-engineering/
 │   └── using-inspire-framework/SKILL.md
 ├── hooks/                    # 钩子脚本
 │   ├── hooks.json            # 插件 hook 声明
+│   ├── lib/tmp_rm_guard.py   # /tmp 删除安全判定（PreToolUse 与 PermissionRequest 共用）
 │   ├── pre-tool-use.sh
+│   ├── permission-request.sh
 │   ├── post-tool-use.sh
 │   ├── stop.sh
 │   └── user-prompt-submit.sh

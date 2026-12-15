@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.1 (2026-12-15)
+
+### 修复
+
+- `hooks/pre-tool-use.sh` 新增 `/tmp` 删除例外：整条命令为简单命令、直接调用 `rm`（可带 `command` 前缀；程序名须为 `rm`，或以 `/` 开头且以 `/rm` 结尾的绝对路径，`./rm`、`subdir/rm` 等相对路径一律拦截）、含递归或强制选项（短选项组合含 `r`/`R`/`f`，或 `--recursive`/`--force`），且所有操作数均为 `/tmp/` 下的非空路径（不等于 `/tmp`、不含 `..` 段）时放行；匹配门槛同步覆盖路径形式的 `rm`，避免相对路径绕过 Python 判定；含分隔符、重定向、变量、命令替换、花括号的复合命令，尾斜杠操作数（符号链接可能被递归进目标），`/tmp//`、`/tmp/.` 等归一化后等于 `/tmp` 的写法，其它路径及无法解析的命令维持原有拦截（fail-closed）
+- 新增 `hooks/permission-request.sh` 与共享判定 `hooks/lib/tmp_rm_guard.py`：权限请求阶段对同一判定通过的 `/tmp` 内 `rm`（含不带递归/强制的普通 `rm`）自动返回 allow；其余命令不代答（含工作目录及其父目录的删除，避免绕过 critical-path 保护），仍按 `Bash(rm:*)` 询问（fail-closed）
+- `tools/claude-code/settings.json`：移除会连带拦截 `/tmp` 的 `Bash(rm -rf:*)` deny，改为 `Bash(rm:*)` ask + `PermissionRequest` hook；非 `/tmp` 的 rm 继续需要确认，插件 `hooks/hooks.json` 同步注册该事件
+- 新增 `hooks/tests/pre-tool-use-test.sh` 与 `hooks/tests/permission-request-test.sh`：以 JSON 从 stdin 驱动 hook，分别覆盖放行/拦截 35 个样例与自动批准/不代答 23 个样例
+
 ## 1.3.0 (2026-11-20)
 
 ### 变更

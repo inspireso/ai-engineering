@@ -2,6 +2,8 @@
 # pre-tool-use hook — 工具调用前拦截危险命令
 # 输入：stdin 上的 JSON（tool_name、tool_input、cwd、session_id 等）
 
+HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
+
 INPUT=$(cat)
 
 TOOL_NAME=$(printf '%s' "$INPUT" | python3 -c '
@@ -27,8 +29,12 @@ block() {
     exit 2
 }
 
-printf '%s' "$COMMAND" | grep -qE '(^|[;&|[:space:]])rm[[:space:]]+-[A-Za-z]*[rRf]' \
-    && block "检测到递归或强制删除（rm -r/-rf/-f），改用精确路径，或先确认影响范围"
+# rm 规则：命中裸 rm 或路径形式的 rm 后，仅当整条命令是对 /tmp 下路径的简单删除时放行（fail-closed）
+# 路径形式（绝对/相对）一律进入 Python 判定，相对路径会被拦截
+if printf '%s' "$COMMAND" | grep -qE '(^|[;&|[:space:]])([^;&|[:space:]]*/)?rm[[:space:]]+-[A-Za-z]*[rRf]'; then
+    printf '%s' "$COMMAND" | python3 "$HOOK_DIR/lib/tmp_rm_guard.py" --require-danger-option 2>/dev/null \
+        || block "检测到递归或强制删除（rm -r/-rf/-f），改用精确路径，或先确认影响范围"
+fi
 
 printf '%s' "$COMMAND" | grep -qiE 'DROP[[:space:]]+TABLE' \
     && block "检测到 DROP TABLE，先确认影响范围并备份"
