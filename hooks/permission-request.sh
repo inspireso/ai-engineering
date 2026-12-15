@@ -7,7 +7,7 @@ HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
 
 INPUT=$(cat)
 
-TOOL_NAME=$(printf '%s' "$INPUT" | python3 -c '
+TOOL_NAME=$(printf '%s' "$INPUT" | python3 -I -c '
 import json, sys
 try:
     print(json.load(sys.stdin).get("tool_name", ""))
@@ -17,7 +17,7 @@ except Exception:
 
 [ "$TOOL_NAME" = "Bash" ] || exit 0
 
-COMMAND=$(printf '%s' "$INPUT" | python3 -c '
+COMMAND=$(printf '%s' "$INPUT" | python3 -I -c '
 import json, sys
 try:
     print(json.load(sys.stdin).get("tool_input", {}).get("command", ""))
@@ -25,7 +25,7 @@ except Exception:
     pass
 ' 2>/dev/null)
 
-CWD=$(printf '%s' "$INPUT" | python3 -c '
+CWD=$(printf '%s' "$INPUT" | python3 -I -c '
 import json, sys
 try:
     print(json.load(sys.stdin).get("cwd", ""))
@@ -33,7 +33,12 @@ except Exception:
     pass
 ' 2>/dev/null)
 
-printf '%s' "$COMMAND" | python3 "$HOOK_DIR/lib/tmp_rm_guard.py" --cwd "$CWD" 2>/dev/null || exit 0
+PROJECT_DIR=""
+case "$CLAUDE_PROJECT_DIR" in
+    /*) PROJECT_DIR="$CLAUDE_PROJECT_DIR" ;;
+esac
+
+printf '%s' "$COMMAND" | python3 -I "$HOOK_DIR/lib/tmp_rm_guard.py" --cwd "$CWD" --project-dir "$PROJECT_DIR" 2>/dev/null || exit 0
 
 printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
 exit 0
