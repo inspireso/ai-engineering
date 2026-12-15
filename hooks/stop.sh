@@ -4,7 +4,7 @@
 
 INPUT=$(cat)
 
-CWD=$(printf '%s' "$INPUT" | python3 -c '
+CWD=$(printf '%s' "$INPUT" | python3 -I -c '
 import json, sys
 try:
     print(json.load(sys.stdin).get("cwd", ""))
@@ -12,7 +12,7 @@ except Exception:
     pass
 ' 2>/dev/null)
 
-SESSION_ID=$(printf '%s' "$INPUT" | python3 -c '
+SESSION_ID=$(printf '%s' "$INPUT" | python3 -I -c '
 import json, sys
 try:
     print(json.load(sys.stdin).get("session_id", ""))

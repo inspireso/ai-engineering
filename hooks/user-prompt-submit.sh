@@ -4,7 +4,7 @@
 
 INPUT=$(cat)
 
-PROMPT=$(printf '%s' "$INPUT" | python3 -c '
+PROMPT=$(printf '%s' "$INPUT" | python3 -I -c '
 import json, sys
 try:
     print(json.load(sys.stdin).get("prompt", ""))
