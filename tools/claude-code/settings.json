@@ -24,7 +24,7 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "bash .claude/hooks/pre-tool-use.sh" }
+          { "type": "command", "command": "node", "args": [".claude/hooks/hooks.mjs", "pre-tool-use"], "onFailure": "block" }
         ]
       }
     ],
@@ -32,7 +32,7 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "bash .claude/hooks/permission-request.sh" }
+          { "type": "command", "command": "node", "args": [".claude/hooks/hooks.mjs", "permission-request"] }
         ]
       }
     ],
@@ -40,7 +40,7 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "bash .claude/hooks/post-tool-use.sh" }
+          { "type": "command", "command": "node", "args": [".claude/hooks/hooks.mjs", "post-tool-use"] }
         ]
       }
     ],
@@ -48,7 +48,7 @@
       {
         "matcher": ".*",
         "hooks": [
-          { "type": "command", "command": "bash .claude/hooks/user-prompt-submit.sh" }
+          { "type": "command", "command": "node", "args": [".claude/hooks/hooks.mjs", "user-prompt-submit"] }
         ]
       }
     ],
@@ -56,7 +56,7 @@
       {
         "matcher": ".*",
         "hooks": [
-          { "type": "command", "command": "bash .claude/hooks/stop.sh" }
+          { "type": "command", "command": "node", "args": [".claude/hooks/hooks.mjs", "stop"] }
         ]
       }
     ]

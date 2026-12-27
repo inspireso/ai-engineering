@@ -8,6 +8,7 @@
 
 ### 变更
 
+- hooks 从 bash + python3 迁移到单一 Node ESM 入口：`hooks/hooks.mjs` 按事件分发（stop / pre-tool-use / permission-request / post-tool-use / user-prompt-submit），`hooks/lib/tmp-rm-guard.mjs` 提供纯函数守卫；`PreToolUse` rm 判定改为 token 解析（`man /bin/rm -rf` 不再误杀，`$(rm -rf ...)`、反引号等复合命令仍 fail-closed 进入守卫）；`hooks.json` 改为 exec-form，仅 `PreToolUse` 配置 `onFailure: block`。测试改为 `node --test hooks/tests/hooks.test.mjs`，原 shell 测试与 bash/python 实现已删除。hooks 需要 Node 18+ 且位于 PATH；Windows 上 `/tmp` 自动批准关闭，`rm` 走 `Bash(rm:*)` 权限询问，PowerShell 命令不经过 `Bash` matcher，其权限由 PowerShell 规则管理。
 - 移除 `review-fix-pipeline` skill：审查与修复统一走内置 `/code-review`（含 `--fix` 与审查 pass），测试执行遵循通用开发规范；同步更新 release、git-push、git-commit、init-java-project 与 README 中的引用
 
 ## 1.3.1 (2026-12-15)

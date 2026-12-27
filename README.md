@@ -53,14 +53,11 @@ ai-engineering/
 │   ├── refactor-analysis/SKILL.md
 │   ├── sync-docs/SKILL.md
 │   └── using-inspire-framework/SKILL.md
-├── hooks/                    # 钩子脚本
-│   ├── hooks.json            # 插件 hook 声明
-│   ├── lib/tmp_rm_guard.py   # /tmp 删除安全判定（PreToolUse 与 PermissionRequest 共用）
-│   ├── pre-tool-use.sh
-│   ├── permission-request.sh
-│   ├── post-tool-use.sh
-│   ├── stop.sh
-│   └── user-prompt-submit.sh
+├── hooks/                    # 钩子（Node ESM，需 Node 18+）
+│   ├── hooks.json            # 插件 hook 声明（exec-form）
+│   ├── hooks.mjs             # 统一入口（stop / pre-tool-use / permission-request / post-tool-use / user-prompt-submit）
+│   ├── lib/tmp-rm-guard.mjs  # /tmp 删除安全判定（PreToolUse 与 PermissionRequest 共用）
+│   └── tests/hooks.test.mjs  # node --test 回归测试
 ├── settings.json             # 参考配置（权限+环境变量；不会被插件自动加载）
 ├── shared/
 │   └── AGENTS.md             # 公用 Agent 规范
@@ -106,10 +103,15 @@ ai-engineering/
 
 | 钩子 | 功能 |
 |------|------|
-| PreToolUse | 从 stdin JSON 解析命令，拦截递归删除、`DROP TABLE`、force-push |
+| PreToolUse | 从 stdin JSON 解析 Bash 命令 token，拦截危险递归删除、`DROP TABLE`、force-push；Node 缺失时阻断（`onFailure: block`） |
+| PermissionRequest | 对安全的 `/tmp` 简单 `rm` 自动 allow；其余命令不代答，仍走权限询问 |
 | PostToolUse | 工具调用后处理（占位，可扩展） |
 | Stop | 会话结束时有未提交变更则提醒同步文档（同一会话只提醒一次） |
 | UserPromptSubmit | 检测疑似明文凭据并提示 |
+
+所有 hooks 由单一 Node ESM 入口 `hooks/hooks.mjs` 实现，需要 **Node 18+ 且位于 `PATH`**，不再依赖 bash / python3。`onFailure` 需要 Claude Code v2.1.295+；更早版本不会执行该字段，此时依赖 hook 自身的 `exit 2`（`pre-tool-use` 的拦截路径）作为保护手段。
+
+Windows 行为：`/tmp` 自动批准关闭，`rm` 统一走 `Bash(rm:*)` 权限询问；`pre-tool-use` 跳过 `/tmp` rm 守卫，但保留 `DROP TABLE` / force-push 拦截。PowerShell 命令不经过 `Bash` matcher，其权限由 PowerShell 规则管理。
 
 ## 支持的 AI 工具
 
