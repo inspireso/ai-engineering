@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'docs-index.mjs');
 const MARKER = '<!-- 由 skills/sync-docs/scripts/docs-index.mjs 生成，请勿手工编辑 -->';
+const POSIX = process.platform !== 'win32';
 
 function makeRepo(t, files) {
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-index-test-'));
@@ -406,6 +407,251 @@ test('--json 输出形状固定且不混人类可读文本', (t) => {
     const missingJson = run(badRepo, ['--missing', '--json']);
     assert.equal(missingJson.status, 0);
     assert.deepEqual(JSON.parse(missingJson.stdout).missing, ['docs/a.md']);
+});
+
+test('frontmatter 行内注释：引号外剥离，引号内保留', (t) => {
+    const repo = makeRepo(t, {
+        'docs/comments.md': [
+            '---',
+            'title: Foo # 说明',
+            'description: "a # b"',
+            'keywords: [a, b] # 标签',
+            'when_to_read: 排查 # 注释',
+            '---',
+            '',
+            '# 正文',
+            ''
+        ].join('\n'),
+        'docs/csharp.md': [
+            '---',
+            'title: C#',
+            'description: 语言特性',
+            'keywords: [C#]',
+            '---',
+            ''
+        ].join('\n'),
+        'docs/block.md': ['---', 'description: 块数组', 'keywords:', '  - x # note', '  - y', '---', ''].join('\n'),
+        'docs/.index.json': JSON.stringify({
+            version: 1,
+            reading_order: ['docs/comments.md', 'docs/csharp.md'],
+            docs: {}
+        })
+    });
+
+    const missing = run(repo, ['--missing']);
+    assert.equal(missing.status, 0);
+    assert.equal(missing.stdout, '');
+
+    const write = run(repo, ['--write']);
+    assert.equal(write.status, 0, write.stderr);
+    assert.equal(write.stderr, '');
+    const content = indexContent(repo);
+    assert.match(content, /^1\. \[Foo\]\(<comments\.md>\) — a # b$/m);
+    assert.match(content, /^2\. \[C#\]\(<csharp\.md>\) — 语言特性$/m);
+    assert.match(content, /- 关键词：a \/ b/);
+    assert.match(content, /- 关键词：x \/ y/);
+    assert.match(content, /- 何时读：排查$/m);
+});
+
+test('fenced code：按字符与长度关闭，伪标题不计入章节', (t) => {
+    const body = [
+        '# 围栏',
+        '',
+        '```md',
+        '~~~',
+        '## 伪标题A',
+        '```',
+        '',
+        '````md',
+        '```',
+        '## 伪标题B',
+        '````',
+        '',
+        '~~~text',
+        '```',
+        '## 伪标题C',
+        '~~~',
+        '',
+        '## 真标题'
+    ].join('\n');
+    const repo = makeRepo(t, { 'docs/fence.md': `${fm(topDoc())}\n${body}\n` });
+
+    const res = run(repo, ['--write']);
+    assert.equal(res.status, 0, res.stderr);
+    const content = indexContent(repo);
+    assert.ok(content.includes('- 章节：真标题'));
+    assert.ok(!content.includes('伪标题'));
+});
+
+test('setext 标题：H1 参与标题回退，H2 进入章节；空行后的 --- 不算', (t) => {
+    const repo = makeRepo(t, {
+        'docs/setext.md': [
+            '段落标题',
+            '====',
+            '',
+            '安装',
+            '----',
+            '',
+            '```md',
+            '代码标题',
+            '====',
+            '```',
+            ''
+        ].join('\n'),
+        'docs/empty-break.md': '\n---\n',
+        'docs/.index.json': JSON.stringify({
+            version: 1,
+            reading_order: ['docs/setext.md', 'docs/empty-break.md'],
+            docs: {}
+        })
+    });
+
+    const res = run(repo, ['--write']);
+    assert.equal(res.status, 0, res.stderr);
+    const content = indexContent(repo);
+    assert.match(content, /^1\. \[段落标题\]\(<setext\.md>\)/m);
+    assert.match(content, /^2\. \[empty-break\]\(<empty-break\.md>\)/m);
+    assert.match(content, /- 章节：安装/);
+    assert.ok(!content.includes('代码标题'));
+
+    const entry = (content.split('### [empty-break.md]')[1] ?? '').split('\n### ')[0];
+    assert.ok(!entry.includes('- 章节：'), '空行后的 --- 不应产生 setext 标题');
+});
+
+test('阅读顺序 label 转义反斜杠与方括号', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': `${fm(['description: 甲', 'keywords: [k]'])}\n`,
+        'docs/b.md': `${fm(['description: 乙', 'keywords: [k]'])}\n`,
+        'docs/.index.json': JSON.stringify({
+            version: 1,
+            reading_order: ['docs/a.md', 'docs/b.md'],
+            docs: {
+                'docs/a.md': { title: '配置 [deprecated]' },
+                'docs/b.md': { title: '反斜杠\\' }
+            }
+        })
+    });
+
+    const res = run(repo, ['--write']);
+    assert.equal(res.status, 0, res.stderr);
+    const content = indexContent(repo);
+    assert.ok(content.includes('1. [配置 \\[deprecated\\]](<a.md>)'));
+    assert.ok(content.includes('2. [反斜杠\\\\](<b.md>)'));
+});
+
+test('不可读文档/目录/索引：记录 issue，--json 仍输出合法 JSON', { skip: !POSIX }, (t) => {
+    const repo = makeRepo(t, {
+        'docs/good.md': `${fm(topDoc())}\n`,
+        'docs/secret.md': `${fm(topDoc())}\n`,
+        'docs/locked/nested.md': `${fm(topDoc())}\n`
+    });
+    const secret = path.join(repo, 'docs', 'secret.md');
+    const locked = path.join(repo, 'docs', 'locked');
+    const indexFile = path.join(repo, 'docs', 'INDEX.md');
+    const restore = (target, mode) => () => {
+        try {
+            fs.chmodSync(target, mode);
+        } catch {
+            // 已清理
+        }
+    };
+    t.after(restore(secret, 0o644));
+    t.after(restore(locked, 0o755));
+    t.after(restore(indexFile, 0o644));
+
+    fs.chmodSync(secret, 0o000);
+    let secretUnreadable = false;
+    try {
+        fs.readFileSync(secret);
+    } catch {
+        secretUnreadable = true;
+    }
+    if (!secretUnreadable) {
+        t.skip('当前用户仍可读取 chmod 000 文件，跳过不可读用例');
+        return;
+    }
+
+    const check = run(repo, ['--check', '--json']);
+    assert.equal(check.status, 1);
+    assert.equal(check.stderr, '', '--json 模式不应有 stderr 噪声');
+    assert.equal(check.stdout.trim().split('\n').length, 1, 'stdout 必须只有一行 JSON');
+    const payload = JSON.parse(check.stdout);
+    assert.equal(payload.ok, false);
+    assert.ok(payload.issues.some((issue) => issue.includes('无法读取')), JSON.stringify(payload.issues));
+
+    // 不可读子目录：记录目录 issue，不中断扫描
+    fs.chmodSync(locked, 0o000);
+    let dirUnreadable = false;
+    try {
+        fs.readdirSync(locked);
+    } catch {
+        dirUnreadable = true;
+    }
+    if (dirUnreadable) {
+        const dirCheck = run(repo, ['--check', '--json']);
+        assert.equal(dirCheck.status, 1);
+        const dirPayload = JSON.parse(dirCheck.stdout);
+        assert.ok(
+            dirPayload.issues.some((issue) => issue.includes('无法读取') && issue.includes('locked')),
+            JSON.stringify(dirPayload.issues)
+        );
+    }
+    fs.chmodSync(locked, 0o755);
+
+    // 不可读的现有索引：--write 拒绝覆盖，--check 失败但 JSON 合法
+    fs.chmodSync(secret, 0o644);
+    assert.equal(run(repo, ['--write', '--force']).status, 0);
+    const before = fs.readFileSync(indexFile, 'utf8');
+    fs.chmodSync(indexFile, 0o000);
+    let indexUnreadable = false;
+    try {
+        fs.readFileSync(indexFile);
+    } catch {
+        indexUnreadable = true;
+    }
+    if (indexUnreadable) {
+        const write = run(repo, ['--write', '--force']);
+        assert.equal(write.status, 1);
+        assert.ok(write.stderr.includes('无法读取') && write.stderr.includes('拒绝'));
+
+        const writeJson = run(repo, ['--write', '--force', '--json']);
+        assert.equal(writeJson.status, 1);
+        assert.equal(writeJson.stderr, '', '--json 拒绝原因不应写到 stderr');
+        assert.equal(writeJson.stdout.trim().split('\n').length, 1);
+        const writePayload = JSON.parse(writeJson.stdout);
+        assert.equal(writePayload.ok, false);
+        assert.ok(writePayload.issues.some((issue) => issue.includes('无法读取')));
+
+        const indexCheck = run(repo, ['--check', '--json']);
+        assert.equal(indexCheck.status, 1);
+        const json = JSON.parse(indexCheck.stdout);
+        assert.ok(json.issues.some((issue) => issue.includes('无法读取')), JSON.stringify(json.issues));
+    }
+    fs.chmodSync(indexFile, 0o644);
+    assert.equal(fs.readFileSync(indexFile, 'utf8'), before, '拒绝覆盖后索引内容应保持不变');
+
+    // .index.json 读取错误与 JSON 语法错误分开报告
+    const jsonFile = path.join(repo, 'docs', '.index.json');
+    t.after(restore(jsonFile, 0o644));
+    fs.writeFileSync(jsonFile, '{"version": 1}\n');
+    fs.chmodSync(jsonFile, 0o000);
+    let jsonUnreadable = false;
+    try {
+        fs.readFileSync(jsonFile);
+    } catch {
+        jsonUnreadable = true;
+    }
+    if (jsonUnreadable) {
+        const jsonRes = run(repo, ['--check', '--json']);
+        assert.equal(jsonRes.status, 1);
+        const jsonPayload = JSON.parse(jsonRes.stdout);
+        assert.ok(
+            jsonPayload.issues.some((issue) => issue.includes('.index.json') && issue.includes('无法读取')),
+            JSON.stringify(jsonPayload.issues)
+        );
+        assert.ok(!jsonPayload.issues.some((issue) => issue.includes('不是合法 JSON')));
+    }
+    fs.chmodSync(jsonFile, 0o644);
 });
 
 test('文档删空但已有生成索引：--check 失败，--write 重写空索引后通过', (t) => {

@@ -59,7 +59,9 @@ function stripBom(text) {
 }
 
 // 递归收集 docs 下的 Markdown 文件，跳过隐藏项、node_modules、符号链接与索引自身。
-function scanDocs(docsAbs, indexAbs) {
+// 目录不可读时记录 issue 并继续扫描其他目录，不静默跳过。
+function scanDocs(ctx) {
+    const { docsAbs, indexAbs, issues, root } = ctx;
     const files = [];
     const indexResolved = path.resolve(indexAbs);
 
@@ -67,7 +69,8 @@ function scanDocs(docsAbs, indexAbs) {
         let entries;
         try {
             entries = fs.readdirSync(dir, { withFileTypes: true });
-        } catch {
+        } catch (err) {
+            issues.push(`${toPosix(path.relative(root, dir))}：无法读取目录（${err.code || err.message}）`);
             return;
         }
         entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -91,6 +94,30 @@ function scanDocs(docsAbs, indexAbs) {
     return files;
 }
 
+// 剥离引号外的行内注释：`#` 前必须是行首或空白；引号内的 `#` 保留。
+function stripInlineComment(line) {
+    let quote = null;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (quote) {
+            if (quote === '"' && ch === '\\') {
+                i++;
+                continue;
+            }
+            if (ch === quote) quote = null;
+            continue;
+        }
+        if (ch === '"' || ch === "'") {
+            quote = ch;
+            continue;
+        }
+        if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) {
+            return line.slice(0, i).trimEnd();
+        }
+    }
+    return line.trimEnd();
+}
+
 // 解析文件开头的 frontmatter（允许 BOM）；返回原始字段与正文。
 function parseFrontmatter(text) {
     const content = stripBom(text);
@@ -110,8 +137,8 @@ function parseFrontmatter(text) {
     const data = {};
     let currentKey = null;
     for (let i = 1; i < end; i++) {
-        const line = lines[i];
-        if (line.trim() === '' || /^\s*#/.test(line)) continue;
+        const line = stripInlineComment(lines[i]);
+        if (line === '') continue;
 
         // 块数组项允许与键同缩进（列 0），但不能吞掉 --- 等以 - 开头的键行
         const blockItem = line.match(/^\s*-(?:\s+(.*))?$/);
@@ -227,24 +254,58 @@ function cleanHeading(text) {
     return text.replace(/[ \t]+#+[ \t]*$/, '').trim();
 }
 
-// 提取正文的一级/二级标题，忽略 fenced code 内的伪标题。
+// 提取正文的一级/二级标题（ATX + setext），忽略 fenced code 内的伪标题。
+// 围栏按字符与长度匹配关闭：只有同字符、长度不短于开启、且其后仅空白的行才关闭。
 function extractHeadings(body) {
     const h1 = [];
     const h2 = [];
-    let inFence = false;
-    for (const line of body.split(/\r?\n/)) {
-        if (/^ {0,3}(`{3,}|~{3,})/.test(line)) {
-            inFence = !inFence;
+    const lines = body.split(/\r?\n/);
+    let fence = null; // { char, length }
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+
+        if (fence) {
+            const closes =
+                fenceMatch &&
+                fenceMatch[1][0] === fence.char &&
+                fenceMatch[1].length >= fence.length &&
+                fenceMatch[2].trim() === '';
+            if (closes) fence = null;
             continue;
         }
-        if (inFence) continue;
+        if (fenceMatch) {
+            fence = { char: fenceMatch[1][0], length: fenceMatch[1].length };
+            continue;
+        }
+
         let match = line.match(/^ {0,3}#(?!#)[ \t]+(.*)$/);
         if (match) {
             h1.push(cleanHeading(match[1]));
             continue;
         }
         match = line.match(/^ {0,3}##(?!#)[ \t]+(.*)$/);
-        if (match) h2.push(cleanHeading(match[1]));
+        if (match) {
+            h2.push(cleanHeading(match[1]));
+            continue;
+        }
+
+        // setext：当前行是普通文本，下一行是 = / - 下划线（前后可空白，至少 1 个）
+        const next = lines[i + 1];
+        if (next === undefined) continue;
+        const underline = next.match(/^ {0,3}(=+|-+)[ \t]*$/);
+        if (!underline) continue;
+        const isParagraphText =
+            line.trim() !== '' &&
+            !/^ {0,3}([-*+>]|\d+[.)])\s/.test(line) &&
+            !/^ {4,}/.test(line);
+        if (!isParagraphText) continue;
+
+        const text = line.trim();
+        if (underline[1][0] === '=') h1.push(text);
+        else h2.push(text);
+        i++; // 跳过下划线行
     }
     return { h1, h2 };
 }
@@ -272,11 +333,20 @@ function collectDocs(ctx, files) {
     const jsonRel = relRoot(jsonFile);
     let central = { summary: '', readingOrder: [], docs: new Map() };
 
-    if (fs.existsSync(jsonFile)) {
+    let jsonRaw = null;
+    try {
+        jsonRaw = fs.readFileSync(jsonFile, 'utf8');
+    } catch (err) {
+        // 读取失败与 JSON 语法错误分开报告
+        if (!err || err.code !== 'ENOENT') {
+            issues.push(`${jsonRel}：无法读取（${err.code || err.message}）`);
+        }
+    }
+    if (jsonRaw !== null) {
         let parsed;
         let parsedOk = true;
         try {
-            parsed = JSON.parse(stripBom(fs.readFileSync(jsonFile, 'utf8')));
+            parsed = JSON.parse(stripBom(jsonRaw));
         } catch (err) {
             issues.push(`${jsonRel} 不是合法 JSON：${err.message}`);
             parsedOk = false;
@@ -326,9 +396,16 @@ function collectDocs(ctx, files) {
         }
     }
 
-    const docs = files.map((abs) => {
+    const docs = [];
+    for (const abs of files) {
         const rel = relRoot(abs);
-        const text = fs.readFileSync(abs, 'utf8');
+        let text;
+        try {
+            text = fs.readFileSync(abs, 'utf8');
+        } catch (err) {
+            issues.push(`${rel}：无法读取文件（${err.code || err.message}）`);
+            continue;
+        }
         const parsed = parseFrontmatter(text);
         let frontmatter = {};
         if (parsed.error) {
@@ -343,7 +420,7 @@ function collectDocs(ctx, files) {
         const merged = mergeMeta(frontmatter, central.docs.get(rel) || {});
         const headings = extractHeadings(parsed.body);
         const title = merged.title || headings.h1[0] || path.basename(abs).replace(/\.md$/i, '');
-        return {
+        docs.push({
             abs,
             relRoot: rel,
             relDocs: toPosix(path.relative(docsAbs, abs)),
@@ -353,14 +430,19 @@ function collectDocs(ctx, files) {
             whenToRead: merged.when_to_read,
             updated: merged.updated,
             sections: headings.h2
-        };
-    });
+        });
+    }
 
     return { docs, summary: central.summary, readingOrder: central.readingOrder };
 }
 
 function linkFor(ctx, doc) {
     return toPosix(path.relative(path.dirname(ctx.indexAbs), doc.abs));
+}
+
+// Markdown 链接 label 转义：先反斜杠，再方括号
+function escapeLabel(text) {
+    return String(text).replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]');
 }
 
 function renderIndex(ctx, docs, summary, readingOrder) {
@@ -381,7 +463,7 @@ function renderIndex(ctx, docs, summary, readingOrder) {
         lines.push('## 推荐阅读顺序', '');
         ordered.forEach((doc, index) => {
             const suffix = doc.description ? ` — ${doc.description}` : '';
-            lines.push(`${index + 1}. [${doc.title}](<${linkFor(ctx, doc)}>)${suffix}`);
+            lines.push(`${index + 1}. [${escapeLabel(doc.title)}](<${linkFor(ctx, doc)}>)${suffix}`);
         });
         lines.push('');
     }
@@ -402,7 +484,7 @@ function renderIndex(ctx, docs, summary, readingOrder) {
             .get(dir)
             .sort((a, b) => (a.relDocs < b.relDocs ? -1 : a.relDocs > b.relDocs ? 1 : 0));
         for (const doc of items) {
-            lines.push(`### [${doc.relDocs}](<${linkFor(ctx, doc)}>)`);
+            lines.push(`### [${escapeLabel(doc.relDocs)}](<${linkFor(ctx, doc)}>)`);
             lines.push(`- 摘要：${doc.description || FALLBACK}`);
             lines.push(`- 关键词：${doc.keywords.length ? doc.keywords.join(' / ') : FALLBACK}`);
             if (doc.sections.length) {
@@ -436,8 +518,22 @@ function displayPath(root, abs) {
     return toPosix(rel);
 }
 
-function readIfExists(abs) {
-    return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null;
+// 读取文本：不存在返回 { content: null, error: null }；其他错误返回 error，不抛异常
+function readTextFile(abs) {
+    try {
+        return { content: fs.readFileSync(abs, 'utf8'), error: null };
+    } catch (err) {
+        if (err && err.code === 'ENOENT') return { content: null, error: null };
+        return { content: null, error: err };
+    }
+}
+
+function isDirectorySafe(abs) {
+    try {
+        return fs.statSync(abs).isDirectory();
+    } catch {
+        return false;
+    }
 }
 
 function missingList(docs) {
@@ -471,13 +567,15 @@ function main(argv) {
 
     const docsRel = displayPath(root, docsAbs);
     const indexRel = displayPath(root, indexAbs);
-    const hasDocsDir = fs.existsSync(docsAbs) && fs.statSync(docsAbs).isDirectory();
-    const files = hasDocsDir ? scanDocs(docsAbs, indexAbs) : [];
-    const current = readIfExists(indexAbs);
+    const hasDocsDir = isDirectorySafe(docsAbs);
+    const files = hasDocsDir ? scanDocs(ctx) : [];
+    const indexRead = readTextFile(indexAbs);
+    const current = indexRead.content;
+    const indexReadError = indexRead.error;
     // 已有生成索引时，即使文档被删空也要继续校验/重写，避免失效链接永久留存
     const hasGeneratedIndex = current !== null && current.includes(MARKER);
 
-    if (files.length === 0 && !hasGeneratedIndex) {
+    if (files.length === 0 && !hasGeneratedIndex && !indexReadError) {
         const payload = { ok: true, docs: [], missing: [], issues: [] };
         if (opts.json) {
             printJson(payload);
@@ -503,6 +601,16 @@ function main(argv) {
     }
 
     if (opts.mode === 'write') {
+        // 现有索引读不出来时拒绝覆盖，避免用空索引清空内容
+        if (indexReadError) {
+            const message = `${indexRel} 无法读取（${indexReadError.code || indexReadError.message}），拒绝覆盖`;
+            if (opts.json) {
+                printJson({ ok: false, docs: docPaths, missing, issues: [...ctx.issues, message] });
+            } else {
+                process.stderr.write(`拒绝写入：${message}\n`);
+            }
+            return 1;
+        }
         if (current !== null && !current.includes(MARKER) && !opts.force) {
             const message = `${indexRel} 已存在且不含生成标记，拒绝覆盖（如需覆盖请加 --force）`;
             if (opts.json) {
@@ -528,7 +636,9 @@ function main(argv) {
     // --check（默认）
     const issues = [...ctx.issues];
     for (const rel of missing) issues.push(`${rel}：缺少 description 或 keywords`);
-    if (current === null) {
+    if (indexReadError) {
+        issues.push(`${indexRel} 无法读取（${indexReadError.code || indexReadError.message}），无法校验`);
+    } else if (current === null) {
         issues.push(`${indexRel} 不存在，请运行 --write 生成`);
     } else if (!current.includes(MARKER)) {
         issues.push(`${indexRel} 缺少生成标记，拒绝自动维护`);

@@ -29,6 +29,8 @@
 
 frontmatter 只支持简单标量、行内数组与块数组（块数组项可缩进，也可与键同缩进）；不支持 `|` / `>` 块标量，遇到时按解析失败处理（fail-closed）。
 
+支持行内 `#` 注释：`#` 前必须是行首或空白；引号内的 `#` 保留（如 `title: C#`、`description: "a # b"`）。
+
 frontmatter 示例：
 
 ```yaml
@@ -95,7 +97,7 @@ node <skill 目录>/scripts/docs-index.mjs [--root <repo>] [--docs <dir>] [--ind
 - `description` ≤ 2 句；`keywords` 3–8 个，避开「配置、使用、说明」这类泛词。
 - `keywords` 用项目里真实出现的术语，中英并列（发布/release、接入/integration）。
 - `when_to_read` 写成问题或任务（「排查数据一致性」「新增环境变量」）。
-- 章节地图只取 H2，最多 8 个；由脚本自动提取，不手写。
+- 章节地图只取 H2，最多 8 个；由脚本自动提取，不手写。识别 ATX（`## `）与 setext（文本下一行 `----`）二级标题；围栏代码块需同字符且长度不短于开启围栏才关闭，块内标题不计入；空行后的 `---` 不视为 setext。
 - 不抄正文或首段；索引是路由表，不是第二份文档。
 - `INDEX.md` 由脚本生成，不手工编辑；确需手写时先移除生成标记，并停止自动维护。
 
@@ -104,4 +106,5 @@ node <skill 目录>/scripts/docs-index.mjs [--root <repo>] [--docs <dir>] [--ind
 - frontmatter 解析失败：按缺元数据处理，`--check` 报错；修好再渲染。
 - JSON 条目指向不存在或 `docs/` 外的文件：`--check` 报错，渲染时忽略该条目。
 - `INDEX.md` 无生成标记：视为人工索引，`--write` 拒绝；用户确认后才用 `--force`。
+- 文档、子目录或索引不可读：记录含错误码的 issue 并跳过该文件/目录；`--check` 失败，`--write` 遇到无法读取的现有索引时拒绝覆盖，`--json` 仍输出单行合法 JSON。
 - 文档数少于阈值：不生成索引，保持 README 文档表即可。
