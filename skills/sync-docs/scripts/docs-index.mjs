@@ -79,6 +79,8 @@ function scanDocs(docsAbs, indexAbs) {
             if (entry.isDirectory()) {
                 walk(abs);
             } else if (entry.isFile() && /\.md$/i.test(entry.name)) {
+                // 任意目录下的 index.md（不区分大小写）都是索引，不作为文档收录
+                if (entry.name.toLowerCase() === 'index.md') continue;
                 if (path.resolve(abs) === indexResolved) continue;
                 files.push(abs);
             }
@@ -111,13 +113,14 @@ function parseFrontmatter(text) {
         const line = lines[i];
         if (line.trim() === '' || /^\s*#/.test(line)) continue;
 
-        const blockItem = line.match(/^\s+-\s*(.*)$/);
+        // 块数组项允许与键同缩进（列 0），但不能吞掉 --- 等以 - 开头的键行
+        const blockItem = line.match(/^\s*-(?:\s+(.*))?$/);
         if (blockItem) {
             if (!currentKey) return { data: {}, body: content, error: `第 ${i + 1} 行：数组项缺少字段名` };
             if (!Array.isArray(data[currentKey])) {
                 return { data: {}, body: content, error: `第 ${i + 1} 行：字段 ${currentKey} 不是数组` };
             }
-            data[currentKey].push(parseScalar(blockItem[1]));
+            data[currentKey].push(parseScalar(blockItem[1] ?? ''));
             continue;
         }
 
@@ -129,7 +132,7 @@ function parseFrontmatter(text) {
 
         if (raw === '') {
             data[key] = [];
-        } else if (/^[>|](\s|$)/.test(raw)) {
+        } else if (/^[>|][+-]?(\s|$)/.test(raw)) {
             return { data: {}, body: content, error: `第 ${i + 1} 行：不支持 YAML 块标量` };
         } else if (raw.startsWith('[')) {
             if (!raw.endsWith(']')) return { data: {}, body: content, error: `第 ${i + 1} 行：行内数组缺少 ]` };
@@ -270,14 +273,16 @@ function collectDocs(ctx, files) {
     let central = { summary: '', readingOrder: [], docs: new Map() };
 
     if (fs.existsSync(jsonFile)) {
-        let parsed = null;
+        let parsed;
+        let parsedOk = true;
         try {
             parsed = JSON.parse(stripBom(fs.readFileSync(jsonFile, 'utf8')));
         } catch (err) {
             issues.push(`${jsonRel} 不是合法 JSON：${err.message}`);
+            parsedOk = false;
         }
-        if (parsed !== null) {
-            if (typeof parsed !== 'object' || Array.isArray(parsed)) {
+        if (parsedOk) {
+            if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
                 issues.push(`${jsonRel} 顶层必须是对象`);
             } else {
                 if (typeof parsed.summary === 'string') central.summary = parsed.summary.trim();
@@ -418,6 +423,13 @@ function countLines(content) {
     return content.replace(/\n$/, '').split('\n').length;
 }
 
+function warnIfTooLong(rendered) {
+    const lines = countLines(rendered);
+    if (lines > MAX_INDEX_LINES) {
+        process.stderr.write(`警告：索引超过 ${MAX_INDEX_LINES} 行（${lines} 行），建议按目录拆分\n`);
+    }
+}
+
 function displayPath(root, abs) {
     const rel = path.relative(root, abs);
     if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return toPosix(abs);
@@ -461,8 +473,11 @@ function main(argv) {
     const indexRel = displayPath(root, indexAbs);
     const hasDocsDir = fs.existsSync(docsAbs) && fs.statSync(docsAbs).isDirectory();
     const files = hasDocsDir ? scanDocs(docsAbs, indexAbs) : [];
+    const current = readIfExists(indexAbs);
+    // 已有生成索引时，即使文档被删空也要继续校验/重写，避免失效链接永久留存
+    const hasGeneratedIndex = current !== null && current.includes(MARKER);
 
-    if (files.length === 0) {
+    if (files.length === 0 && !hasGeneratedIndex) {
         const payload = { ok: true, docs: [], missing: [], issues: [] };
         if (opts.json) {
             printJson(payload);
@@ -476,7 +491,6 @@ function main(argv) {
     const rendered = renderIndex(ctx, docs, summary, readingOrder);
     const missing = missingList(docs);
     const docPaths = docs.map((doc) => doc.relRoot).sort();
-    const tooLong = countLines(rendered) > MAX_INDEX_LINES;
 
     if (opts.mode === 'missing') {
         if (opts.json) {
@@ -489,7 +503,6 @@ function main(argv) {
     }
 
     if (opts.mode === 'write') {
-        const current = readIfExists(indexAbs);
         if (current !== null && !current.includes(MARKER) && !opts.force) {
             const message = `${indexRel} 已存在且不含生成标记，拒绝覆盖（如需覆盖请加 --force）`;
             if (opts.json) {
@@ -502,12 +515,11 @@ function main(argv) {
         fs.mkdirSync(path.dirname(indexAbs), { recursive: true });
         fs.writeFileSync(indexAbs, rendered);
         if (opts.json) {
+            warnIfTooLong(rendered);
             printJson({ ok: true, docs: docPaths, missing, issues: ctx.issues });
         } else {
             process.stdout.write(`已生成 ${indexRel}\n`);
-            if (tooLong) {
-                process.stderr.write(`警告：索引超过 ${MAX_INDEX_LINES} 行（${countLines(rendered)} 行），建议按目录拆分\n`);
-            }
+            warnIfTooLong(rendered);
             for (const issue of ctx.issues) process.stderr.write(`${issue}\n`);
         }
         return 0;
@@ -516,22 +528,21 @@ function main(argv) {
     // --check（默认）
     const issues = [...ctx.issues];
     for (const rel of missing) issues.push(`${rel}：缺少 description 或 keywords`);
-    const current = readIfExists(indexAbs);
     if (current === null) {
         issues.push(`${indexRel} 不存在，请运行 --write 生成`);
     } else if (!current.includes(MARKER)) {
         issues.push(`${indexRel} 缺少生成标记，拒绝自动维护`);
-    } else if (current !== rendered) {
+    } else if (current.replace(/\r\n/g, '\n') !== rendered) {
+        // 换行符差异（如编辑器转 CRLF）不算索引过期
         issues.push(`${indexRel} 与重新渲染结果不一致，请运行 --write`);
     }
     const ok = issues.length === 0;
     if (opts.json) {
+        warnIfTooLong(rendered);
         printJson({ ok, docs: docPaths, missing, issues });
     } else {
         for (const issue of issues) process.stderr.write(`${issue}\n`);
-        if (tooLong) {
-            process.stderr.write(`警告：索引超过 ${MAX_INDEX_LINES} 行（${countLines(rendered)} 行），建议按目录拆分\n`);
-        }
+        warnIfTooLong(rendered);
     }
     return ok ? 0 : 1;
 }

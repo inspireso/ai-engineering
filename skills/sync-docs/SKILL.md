@@ -260,7 +260,7 @@ docs 达到阈值（[references/docs-index.md](references/docs-index.md)：≥ 8
 - [ ] 新增环境变量：**在 runbook 和项目根 markdown 都出现了**
 - [ ] 新增数据库表：**在 architecture 的 Data Model 和项目根 markdown 都出现了**
 - [ ] 跨项目影响：下游项目的 docs 也跟着改了
-- [ ] docs 达到索引阈值时，`docs/INDEX.md` 存在且 `docs-index.mjs --check` 通过；每个 docs 文件恰好出现一次，链接都存在
+- [ ] docs 达到索引阈值或 `docs/INDEX.md` 已存在时，`docs/INDEX.md` 存在且 `docs-index.mjs --check` 通过；每个 docs 文件在目录分组中恰好出现一次（推荐阅读顺序会额外列出），链接都存在
 - [ ] 索引元数据没有缺 `description` / `keywords`，没有把正文段落抄进索引
 - [ ] 没有相对时间遗留（「今天」「昨天」「刚刚」「最近」「上周」「today」「yesterday」「recently」清零）
 

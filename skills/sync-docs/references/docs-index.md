@@ -27,7 +27,7 @@
 | `when_to_read` | 否 | 回答什么问题，或什么任务该读 |
 | `updated` | 否 | `YYYY-MM-DD` |
 
-frontmatter 只支持简单标量、行内数组与块数组；不支持 `|` / `>` 块标量，遇到时按解析失败处理（fail-closed）。
+frontmatter 只支持简单标量、行内数组与块数组（块数组项可缩进，也可与键同缩进）；不支持 `|` / `>` 块标量，遇到时按解析失败处理（fail-closed）。
 
 frontmatter 示例：
 
@@ -72,9 +72,10 @@ node <skill 目录>/scripts/docs-index.mjs [--root <repo>] [--docs <dir>] [--ind
 - `--missing`：列出缺 `description` 或 `keywords` 的文档，一行一个，退出 0。
 - `--write`：渲染并写入 `INDEX.md`。`INDEX.md` 已存在且没有生成标记时拒绝，除非 `--force`。
 - `--check`：默认；校验元数据、JSON 引用、`INDEX.md` 是否最新；有问题退出 1。
-- `--json`：输出结构化结果（`missing` / `issues` / `upToDate`），便于脚本消费。
-- 索引超过 200 行时向 stderr 警告，建议按目录拆分。
+- `--json`：输出结构化结果（`ok` / `docs` / `missing` / `issues`），便于脚本消费。
+- 索引超过 200 行时向 stderr 警告（`--json` 下也保留），建议按目录拆分。
 - 阈值由 `sync-docs` 流程判断；脚本不按阈值豁免，直接运行 `--check` 会校验 `docs/` 下所有 Markdown。
+- 任意目录下名为 `INDEX.md` 的文件（不区分大小写）视为索引文件，不进入扫描；按目录拆分时对每个子目录单独运行脚本。
 
 生成标记固定为：
 

@@ -407,3 +407,144 @@ test('--json 输出形状固定且不混人类可读文本', (t) => {
     assert.equal(missingJson.status, 0);
     assert.deepEqual(JSON.parse(missingJson.stdout).missing, ['docs/a.md']);
 });
+
+test('文档删空但已有生成索引：--check 失败，--write 重写空索引后通过', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': `${fm(topDoc())}\n`
+    });
+    assert.equal(run(repo, ['--write']).status, 0);
+    assert.ok(indexContent(repo).includes('a.md'));
+
+    fs.rmSync(path.join(repo, 'docs', 'a.md'));
+
+    const stale = run(repo, ['--check']);
+    assert.equal(stale.status, 1);
+    assert.ok(stale.stderr.includes('不一致'));
+
+    const rewrite = run(repo, ['--write']);
+    assert.equal(rewrite.status, 0, rewrite.stderr);
+    assert.equal(indexContent(repo), `# 文档索引\n\n${MARKER}\n`);
+    assert.ok(!indexContent(repo).includes('a.md'), '重写后不应残留已删除文档');
+
+    const check = run(repo, ['--check']);
+    assert.equal(check.status, 0, check.stderr);
+
+    const missing = run(repo, ['--missing']);
+    assert.equal(missing.status, 0);
+    assert.equal(missing.stdout, '');
+});
+
+test('CRLF 索引在 --check 下不误报，写入仍为 LF', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': `${fm(topDoc())}\n`
+    });
+    assert.equal(run(repo, ['--write']).status, 0);
+
+    const indexFile = path.join(repo, 'docs', 'INDEX.md');
+    fs.writeFileSync(indexFile, indexContent(repo).replace(/\n/g, '\r\n'));
+    assert.ok(indexContent(repo).includes('\r\n'));
+
+    const check = run(repo, ['--check']);
+    assert.equal(check.status, 0, check.stderr);
+    assert.equal(check.stderr, '');
+});
+
+test('任意目录下的 index.md（不区分大小写）都不收录为文档', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': `${fm(topDoc())}\n`,
+        'docs/specs/INDEX.md': '子目录索引，无元数据。\n',
+        'docs/INDEX.md': '# 手工索引\n'
+    });
+
+    const missing = run(repo, ['--missing']);
+    assert.equal(missing.status, 0);
+    assert.equal(missing.stdout, '');
+
+    const write = run(repo, ['--write', '--force']);
+    assert.equal(write.status, 0, write.stderr);
+    const content = indexContent(repo);
+    assert.ok(!content.includes('specs/INDEX.md'), '子目录 INDEX.md 不应收录');
+    assert.ok(!content.includes('](<INDEX.md>)'), 'INDEX.md 自身不应收录');
+
+    // 指定大小写不同的索引路径时，也不得把 docs/INDEX.md 当作文档
+    const lower = run(repo, ['--write', '--force', '--index', 'docs/index.md']);
+    assert.equal(lower.status, 0, lower.stderr);
+    const lowerPath = path.join(repo, 'docs', 'index.md');
+    const lowerContent = fs.readFileSync(lowerPath, 'utf8');
+    assert.ok(!lowerContent.includes('](<INDEX.md>)') && !lowerContent.includes('](<index.md>)'));
+
+    const lowerCheck = run(repo, ['--check', '--index', 'docs/index.md']);
+    assert.equal(lowerCheck.status, 0, lowerCheck.stderr);
+});
+
+test('块数组项允许与键同缩进且不吞掉结束符 ---', (t) => {
+    const repo = makeRepo(t, {
+        'docs/block.md': `${[
+            '---',
+            'description: 列零块数组',
+            'keywords:',
+            '- 分层架构',
+            '- 事件驱动',
+            '---',
+            '',
+            '# 块数组'
+        ].join('\n')}\n`
+    });
+
+    assert.equal(run(repo, ['--missing']).stdout, '');
+    const write = run(repo, ['--write']);
+    assert.equal(write.status, 0);
+    assert.equal(write.stderr, '');
+    assert.ok(indexContent(repo).includes('- 关键词：分层架构 / 事件驱动'));
+});
+
+test('块标量指示符 |、> 带 +/- 时按不支持报解析失败', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': '---\ndescription: |-\n  第一行\n  第二行\nkeywords: [a]\n---\n\n# A\n',
+        'docs/b.md': '---\ndescription: >+\n  第一行\nkeywords: [b]\n---\n\n# B\n'
+    });
+
+    const check = run(repo, ['--check']);
+    assert.equal(check.status, 1);
+    assert.ok(check.stderr.includes('docs/a.md：frontmatter 解析失败（第 2 行：不支持 YAML 块标量）'));
+    assert.ok(check.stderr.includes('docs/b.md：frontmatter 解析失败（第 2 行：不支持 YAML 块标量）'));
+
+    const missing = run(repo, ['--missing']);
+    assert.equal(missing.status, 0);
+    assert.equal(missing.stdout, 'docs/a.md\ndocs/b.md\n');
+});
+
+test('.index.json 为 null：报顶层必须是对象，--check 失败', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': `${fm(topDoc())}\n`,
+        'docs/.index.json': 'null\n'
+    });
+
+    const check = run(repo, ['--check']);
+    assert.equal(check.status, 1);
+    assert.ok(check.stderr.includes('docs/.index.json 顶层必须是对象'));
+
+    const write = run(repo, ['--write']);
+    assert.equal(write.status, 0, write.stderr);
+    assert.ok(indexContent(repo).includes('a.md'));
+});
+
+test('--json 模式下超 200 行警告写 stderr，不污染 stdout JSON', (t) => {
+    const files = {};
+    for (let i = 1; i <= 60; i++) {
+        files[`docs/d${i}.md`] = `---\ndescription: 文档 ${i}\nkeywords: [k${i}]\n---\n\n# D${i}\n`;
+    }
+    const repo = makeRepo(t, files);
+
+    const write = run(repo, ['--write', '--json']);
+    assert.equal(write.status, 0);
+    assert.ok(write.stderr.includes('警告：索引超过 200 行'));
+    const writeOut = JSON.parse(write.stdout);
+    assert.equal(writeOut.ok, true);
+    assert.deepEqual(Object.keys(writeOut).sort(), ['docs', 'issues', 'missing', 'ok']);
+
+    const check = run(repo, ['--check', '--json']);
+    assert.equal(check.status, 0);
+    assert.ok(check.stderr.includes('警告：索引超过 200 行'));
+    assert.equal(JSON.parse(check.stdout).ok, true);
+});
