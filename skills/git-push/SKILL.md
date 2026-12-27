@@ -51,7 +51,7 @@ triggers:
 
 ### 4. 执行代码审查
 
-审查待推送 commits 的 diff（参照 `review-fix-pipeline` 的 Step 1 审查维度），检查：
+审查待推送 commits 的 diff（使用 `/code-review`，并补充以下项目护栏检查）：
 
 - 是否符合项目规范（AGENTS.md / CLAUDE.md）
 - 安全护栏：硬编码密钥、危险操作、绕过安全检查

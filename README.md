@@ -51,7 +51,6 @@ ai-engineering/
 │   ├── java-best-practices/SKILL.md
 │   ├── refactor/SKILL.md
 │   ├── refactor-analysis/SKILL.md
-│   ├── review-fix-pipeline/SKILL.md
 │   ├── sync-docs/SKILL.md
 │   └── using-inspire-framework/SKILL.md
 ├── hooks/                    # 钩子脚本
@@ -98,7 +97,6 @@ ai-engineering/
 | `java-best-practices` | Java 最佳实践（工具类优先级、包结构分层、RESTful 与 Redis 规约、编码规范） |
 | `refactor` | 代码重构（保持行为不变的前提下简化、清理、去重） |
 | `refactor-analysis` | 重构影响分析（跨文件依赖检查） |
-| `review-fix-pipeline` | 审查→修复→测试闭环 |
 | `sync-docs` | 知识库洁癖级同步（CLAUDE.md、README、docs/、记忆审查；docs 多时维护 `docs/INDEX.md` 渐进式索引） |
 | `using-inspire-framework` | Inspireso Framework 开发指南（实体、服务、查询、事件） |
 

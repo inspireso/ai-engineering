@@ -1,6 +1,6 @@
 ---
 name: git-commit
-description: 按 Conventional Commits 规范执行 git 提交——分析 diff 自动推断 type 与 scope，生成规范化提交信息，支持智能暂存与逻辑分组。当用户请求提交变更、创建 git commit，或在 release/review-fix-pipeline 等流程中需要按规范提交时自动触发。
+description: 按 Conventional Commits 规范执行 git 提交——分析 diff 自动推断 type 与 scope，生成规范化提交信息，支持智能暂存与逻辑分组。当用户请求提交变更、创建 git commit，或在 release、git-push 等流程中需要按规范提交时自动触发。
 license: MIT
 allowed-tools:
   - Bash(git:*)
