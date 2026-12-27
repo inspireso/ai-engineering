@@ -1,5 +1,11 @@
 # Changelog
 
+## 未发布
+
+### 新增
+
+- `sync-docs` 新增 `docs/INDEX.md` 渐进式索引：docs 达到阈值（≥ 8 篇，或 ≥ 6 篇且 ≥ 2 个子目录）时，按 frontmatter（`description` / `keywords` / `when_to_read` / `updated`）或 `docs/.index.json` 生成带摘要、关键词、H2 章节地图与阅读顺序的索引；新增 `scripts/docs-index.mjs`（`--missing` / `--write` / `--check`）与阈值、schema、增量流程说明
+
 ## 1.3.1 (2026-12-15)
 
 ### 修复

@@ -1,6 +1,6 @@
 ---
 name: sync-docs
-version: 1.0.0
+version: 1.1.0
 description: >
   会话结束后对项目文档和记忆进行洁癖级审查与同步——确保 CLAUDE.md、README.md、
   shared/AGENTS.md、docs/ 和 agent 记忆保持一致、精简、准确，知识体系不腐烂。
@@ -15,6 +15,7 @@ allowed-tools:
   - Bash(wc:*)
   - Bash(du:*)
   - Bash(grep:*)
+  - Bash(node:*)
   - Grep
   - Glob
   - Agent
@@ -32,6 +33,9 @@ triggers:
   - /sync
   - /sync-docs
   - /neat
+  - docs index
+  - 文档索引
+  - docs 索引
   # 中文触发 — 同步/更新
   - 同步文档
   - 同步一下
@@ -160,6 +164,7 @@ triggers:
 2. 对本次对话涉及的**每一个项目**：
    - 确认根目录结构
    - 枚举所有 docs（缺失也要确认）
+   - 统计 `docs/**/*.md`（排除 `INDEX.md`）；达到 [references/docs-index.md](references/docs-index.md) 的阈值或已有 `INDEX.md` 时，按该参考维护索引
    - 枚举 skills/ 下每个子目录的 `SKILL.md` 和 `references/*.md`（嵌套在子目录中，浅层 find 会漏掉）
    - 兜底抓散落的 .md（排除 node_modules、.git，使用足够深的层级覆盖嵌套目录）
    - 读 `README.md`、`CLAUDE.md` / `AGENTS.md`、每一个 `docs/*.md`
@@ -223,6 +228,15 @@ triggers:
 
 API 速查表、环境变量表、术语表、README 的 skills/commands/hooks 表格是高频查询的结构化信息，**必须保持「所见即最新」**。
 
+### 文档索引（docs/INDEX.md）
+
+docs 达到阈值（[references/docs-index.md](references/docs-index.md)：≥ 8 篇，或 ≥ 6 篇且 ≥ 2 个子目录）或已有 `INDEX.md` 时，维护**渐进式索引**：
+
+1. 找出需要元数据的文档：`node <skill 目录>/scripts/docs-index.mjs --missing`，加上本次 `git diff --name-only <last-sync-ref> -- docs` 命中的文件。
+2. 只读这些文档，在 frontmatter 写 `description`（1–2 句）、`keywords`（3–8 个，中英同义词）、`when_to_read`、`updated`；不想改每篇文档时写进 `docs/.index.json`。超过 5 篇按目录分批交给子代理。
+3. `--write` 渲染，`--check` 验收。索引由脚本生成，不手工编辑；已有非生成索引时先问用户，确认后才用 `--force`。
+4. 索引只放元数据和 H2 章节地图，不抄正文；超过 200 行按目录拆分。
+
 ### 第四步：自检清单（必须逐项过一遍）
 
 这一步同时防止「漏改 docs」+「误把叙事塞进 CLAUDE.md」。改完后逐条检查：
@@ -246,6 +260,8 @@ API 速查表、环境变量表、术语表、README 的 skills/commands/hooks �
 - [ ] 新增环境变量：**在 runbook 和项目根 markdown 都出现了**
 - [ ] 新增数据库表：**在 architecture 的 Data Model 和项目根 markdown 都出现了**
 - [ ] 跨项目影响：下游项目的 docs 也跟着改了
+- [ ] docs 达到索引阈值时，`docs/INDEX.md` 存在且 `docs-index.mjs --check` 通过；每个 docs 文件恰好出现一次，链接都存在
+- [ ] 索引元数据没有缺 `description` / `keywords`，没有把正文段落抄进索引
 - [ ] 没有相对时间遗留（「今天」「昨天」「刚刚」「最近」「上周」「today」「yesterday」「recently」清零）
 
 哪条打不了勾，**回去补**。不要因为「差不多了」就跳过这一步——这是这个 skill 的灵魂。
@@ -290,3 +306,4 @@ API 速查表、环境变量表、术语表、README 的 skills/commands/hooks �
 
 - **[references/sync-matrix.md](references/sync-matrix.md)** — 完整的「变更类型 → 要改哪些文件」映射表
 - **[references/agent-paths.md](references/agent-paths.md)** — Claude Code / Codex / OpenCode 各自的记忆与配置路径速查
+- **[references/docs-index.md](references/docs-index.md)** — `docs/INDEX.md` 的阈值、元数据 schema、脚本用法与增量流程

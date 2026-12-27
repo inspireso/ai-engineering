@@ -99,7 +99,7 @@ ai-engineering/
 | `refactor` | 代码重构（保持行为不变的前提下简化、清理、去重） |
 | `refactor-analysis` | 重构影响分析（跨文件依赖检查） |
 | `review-fix-pipeline` | 审查→修复→测试闭环 |
-| `sync-docs` | 知识库洁癖级同步（CLAUDE.md、README、docs/、记忆审查） |
+| `sync-docs` | 知识库洁癖级同步（CLAUDE.md、README、docs/、记忆审查；docs 多时维护 `docs/INDEX.md` 渐进式索引） |
 | `using-inspire-framework` | Inspireso Framework 开发指南（实体、服务、查询、事件） |
 
 > TDD 流程由 superpowers 的 `test-driven-development` 提供；Java/Maven 的具体约定（工具类优先级、包结构、框架模式）见 `java-best-practices` 与 `using-inspire-framework`。
