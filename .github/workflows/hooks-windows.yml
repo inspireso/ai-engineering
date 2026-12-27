@@ -22,3 +22,5 @@ jobs:
           node -e "for (const f of ['hooks/hooks.json','tools/claude-code/settings.json']) JSON.parse(require('node:fs').readFileSync(f,'utf8')); console.log('JSON OK')"
       - name: Run hook tests
         run: node --test hooks/tests/hooks.test.mjs
+      - name: Run docs-index tests
+        run: node --test skills/sync-docs/scripts/docs-index.test.mjs
