@@ -1,0 +1,24 @@
+name: hooks-windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  hooks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Syntax check
+        run: |
+          node --check hooks/hooks.mjs
+          node --check hooks/lib/tmp-rm-guard.mjs
+      - name: Validate JSON
+        run: |
+          node -e "for (const f of ['hooks/hooks.json','tools/claude-code/settings.json']) JSON.parse(require('node:fs').readFileSync(f,'utf8')); console.log('JSON OK')"
+      - name: Run hook tests
+        run: node --test hooks/tests/hooks.test.mjs
