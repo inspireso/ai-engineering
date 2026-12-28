@@ -24,3 +24,5 @@ jobs:
         run: node --test hooks/tests/hooks.test.mjs
       - name: Run docs-index tests
         run: node --test skills/sync-docs/scripts/docs-index.test.mjs
+      - name: Run docs-index scenario tests
+        run: node --test skills/sync-docs/tests/e2e.test.mjs
