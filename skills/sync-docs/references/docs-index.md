@@ -78,6 +78,7 @@ node <skill 目录>/scripts/docs-index.mjs [--root <repo>] [--docs <dir>] [--ind
 - 索引超过 200 行时向 stderr 警告（`--json` 下也保留），建议按目录拆分。
 - 阈值由 `sync-docs` 流程判断；脚本不按阈值豁免，直接运行 `--check` 会校验 `docs/` 下所有 Markdown。
 - 任意目录下名为 `INDEX.md` 的文件（不区分大小写）视为索引文件，不进入扫描；按目录拆分时对每个子目录单独运行脚本。
+- 测试：`tests/e2e.test.mjs` 用真实夹具 `tests/fixtures/acme-service/` 跑 11 个场景（含两个已知缺口），说明见 `tests/README.md`。
 
 生成标记固定为：
 
