@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.2 (2026-12-30)
+
+### 新增
+
+- `sync-docs` 新增场景级测试与夹具：`tests/e2e.test.mjs` 用真实文件系统与子进程跑 `docs-index.mjs` 场景（含 `--check-readme` 导航校验），Windows CI 接入
+- 新增渐进式披露评测套件 `tests/eval/`：12 道题、干扰夹具覆盖层、运行协议与 N=9/30/60 实测结果（人工运行，不进 CI）
+- `docs-index.mjs` 新增 `--check-readme`（默认模式）与 `--readme`：校验 README 导航表覆盖全部 `docs/**/*.md`、悬空链接报错；支持子目录 README 作用域与根 README 子树覆盖；忽略 frontmatter / `.index.json` 问题与已存在的非 Markdown 资源
+
+### 变更
+
+- `sync-docs` 默认不再建 `docs/INDEX.md`：改为 `AGENTS.md` 指路 + `README.md` 文档导航表 + 关键词检索；索引仅在语义检索、人类阅读、超长文档定位、无搜索能力的 agent 或已存在时启用；取消原「≥8 篇 / ≥6 篇且 ≥2 子目录」阈值。实测 9–60 篇语料下索引组读取量是无索引组的 2.5–5.3 倍，索引是发现性投资，不承诺省 token
+- 根目录 `CLAUDE.md` 改为 `@AGENTS.md` 引用，新增 `AGENTS.md` 文档与检索约定
+- `release` 命令测试步骤补跑 `docs-index` 单测与场景测试
+
+### 修复
+
+- `--check-readme` 链接提取跳过围栏代码、行内代码与 HTML 注释，支持相邻链接、徽章与引用式链接；场景测试兼容 CRLF 检出
+
 ## 1.4.1 (2026-12-27)
 
 ### 修复
