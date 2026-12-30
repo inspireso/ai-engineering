@@ -41,6 +41,9 @@ ai-engineering/
 ├── commands/                 # 斜杠命令
 │   ├── qa.md
 │   └── release.md
+├── docs/                     # 设计文档（导航见「文档」一节）
+│   └── specs/
+├── CHANGELOG.md              # 发布记录
 ├── skills/                   # AI 技能
 │   ├── database-design-best-practices/SKILL.md
 │   ├── doc-gen/SKILL.md
@@ -51,7 +54,10 @@ ai-engineering/
 │   ├── java-best-practices/SKILL.md
 │   ├── refactor/SKILL.md
 │   ├── refactor-analysis/SKILL.md
-│   ├── sync-docs/SKILL.md
+│   ├── sync-docs/
+│   │   ├── SKILL.md
+│   │   ├── references/       # agent 路径、同步矩阵、文档导航规则
+│   │   └── tests/            # 场景测试、夹具与 agent 评测（node --test）
 │   └── using-inspire-framework/SKILL.md
 ├── hooks/                    # 钩子（Node ESM，需 Node 18+）
 │   ├── hooks.json            # 插件 hook 声明（exec-form）
