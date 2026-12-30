@@ -79,6 +79,7 @@ node <skill 目录>/scripts/docs-index.mjs [--root <repo>] [--docs <dir>] [--ind
 - 阈值由 `sync-docs` 流程判断；脚本不按阈值豁免，直接运行 `--check` 会校验 `docs/` 下所有 Markdown。
 - 任意目录下名为 `INDEX.md` 的文件（不区分大小写）视为索引文件，不进入扫描；按目录拆分时对每个子目录单独运行脚本。
 - 测试：`tests/e2e.test.mjs` 用真实夹具 `tests/fixtures/acme-service/` 跑 11 个场景（含两个已知缺口），说明见 `tests/README.md`。
+- Agent 评测：`tests/eval/` 的 12 题 + 干扰夹具，人工复跑；实测显示小语料（9–12 篇）下索引是净成本，收益需在更大语料上验证，见 `tests/eval/results/`。
 
 生成标记固定为：
 

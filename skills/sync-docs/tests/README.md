@@ -30,3 +30,7 @@ node --test skills/sync-docs/scripts/docs-index.test.mjs   # 脚本级单测
 | 11 | 脚本不按阈值豁免，单篇文档也要求索引 |
 
 场景 9、10 断言的是当前行为，用来锁住缺口：修复后请把断言改为期望失败。
+
+## Agent 评测
+
+`eval/` 放真实 agent 的渐进式披露评测（12 题 + 干扰夹具 + 历史结果），人工运行、不进 CI。协议见 `eval/README.md`。
