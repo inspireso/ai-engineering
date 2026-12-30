@@ -57,7 +57,8 @@ ai-engineering/
 │   ├── sync-docs/
 │   │   ├── SKILL.md
 │   │   ├── references/       # agent 路径、同步矩阵、文档导航规则
-│   │   └── tests/            # 场景测试、夹具与 agent 评测（node --test）
+│   │   ├── scripts/          # docs-index.mjs（README 导航校验 / 索引）
+│   │   └── tests/            # node --test 场景测试与夹具；eval/ 为人工运行的 agent 评测
 │   └── using-inspire-framework/SKILL.md
 ├── hooks/                    # 钩子（Node ESM，需 Node 18+）
 │   ├── hooks.json            # 插件 hook 声明（exec-form）

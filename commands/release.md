@@ -10,7 +10,7 @@ argument-hint: [branch]
 
 1. 确认工作区干净且与远程同步；当前分支即发布目标分支。不满足则停止并提示
 2. 确认 review 完成（当前分支变更已通过 `/code-review`，含审查后的修复）；若 review 产生代码修改，需在修改后执行步骤 3 的测试
-3. 执行项目测试（Claude plugin: `node --check hooks/hooks.mjs`、`node --check hooks/lib/tmp-rm-guard.mjs`、`node --test hooks/tests/hooks.test.mjs`，并用 `jq empty` 校验所有 JSON 文件），要求退出码为 0；失败则立即停止发布流程
+3. 执行项目测试（Claude plugin: `node --check hooks/hooks.mjs`、`node --check hooks/lib/tmp-rm-guard.mjs`、`node --test hooks/tests/hooks.test.mjs`、`node --test skills/sync-docs/scripts/docs-index.test.mjs`、`node --test skills/sync-docs/tests/e2e.test.mjs`，并用 `jq empty` 校验所有 JSON 文件），要求退出码为 0；失败则立即停止发布流程
 4. （可选）执行 `/simplify` 简化代码；若执行，重新运行步骤 3 的测试确保通过
 5. 将 `<branch>` 合并到当前分支（未指定时自动检测主分支 main/master）；若源分支与当前分支相同（如直接在 main 上发版）则跳过合并，否则执行合并（保留合并历史）。若合并产生冲突，尝试分析并解决，解决后继续流程；若冲突过于复杂无法可靠解决，再停止并提示用户手动处理
 6. 若执行了合并，再次运行步骤 3 的测试，确保合并未引入回归；失败则询问用户是否回退合并

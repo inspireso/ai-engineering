@@ -888,3 +888,93 @@ test('--check-readme：文档为空时仍校验 README 悬空链接', (t) => {
     assert.equal(res.status, 1);
     assert.ok(res.stderr.includes('指向不存在的文档'));
 });
+
+test('默认模式为 --check-readme', (t) => {
+    const ok = makeRepo(t, {
+        'docs/a.md': '# A\n',
+        'README.md': '- [A](docs/a.md)\n'
+    });
+    assert.equal(run(ok, []).status, 0);
+
+    const bad = makeRepo(t, { 'docs/a.md': '# A\n' });
+    const res = run(bad, []);
+    assert.equal(res.status, 1);
+    assert.ok(res.stderr.includes('docs/a.md：未出现在 README.md 的文档导航中'));
+});
+
+test('--check-readme：docs 内已存在的非 Markdown 资源不算悬空', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': '# A\n',
+        'docs/assets/diagram.png': 'png',
+        'README.md': '- [A](docs/a.md)\n- [图示](docs/assets/diagram.png)\n- [缺失](docs/assets/nope.png)\n'
+    });
+    const res = run(repo, ['--check-readme']);
+    assert.equal(res.status, 1);
+    assert.ok(!res.stderr.includes('diagram.png'));
+    assert.ok(res.stderr.includes('nope.png'));
+});
+
+test('--check-readme：不因 frontmatter 解析失败或损坏的 .index.json 失败', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': '---\ndescription: |\n  两行描述\nkeywords: [a]\n---\n\n# A\n',
+        'docs/.index.json': '{ not json',
+        'README.md': '- [A](docs/a.md)\n'
+    });
+    assert.equal(run(repo, ['--check-readme']).status, 0);
+    // INDEX 模式仍然报错
+    assert.equal(run(repo, ['--check']).status, 1);
+});
+
+test('--check-readme：子目录 README 按目录作用域校验，根 README 链接子 README 视为覆盖子树', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': '# A\n',
+        'docs/ops/b.md': '# B\n',
+        'docs/ops/README.md': '- [B](b.md)\n',
+        'README.md': '- [A](docs/a.md)\n- [运维](docs/ops/README.md)\n'
+    });
+
+    assert.equal(run(repo, ['--check-readme']).status, 0, run(repo, ['--check-readme']).stderr);
+    assert.equal(run(repo, ['--check-readme', '--readme', 'docs/ops/README.md']).status, 0);
+
+    // 子 README 漏列 b.md：根校验仍通过（子树已由链接覆盖），子目录校验失败
+    fs.writeFileSync(path.join(repo, 'docs/ops/README.md'), '# 运维文档\n');
+    assert.equal(run(repo, ['--check-readme']).status, 0);
+    const sub = run(repo, ['--check-readme', '--readme', 'docs/ops/README.md']);
+    assert.equal(sub.status, 1);
+    assert.ok(sub.stderr.includes('docs/ops/b.md：未出现在 docs/ops/README.md 的文档导航中'));
+});
+
+test('--check-readme：跳过围栏代码、行内代码与 HTML 注释中的伪链接，支持相邻链接与徽章', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': '# A\n',
+        'docs/b.md': '# B\n',
+        'README.md': [
+            '```md',
+            '- [C](docs/ghost.md)',
+            '```',
+            '行内 `[D](docs/ghost.md)` 不算链接。',
+            '<!-- [E](docs/ghost.md) -->',
+            '[A](docs/a.md)[B](docs/b.md)',
+            '[![徽章](img/badge.svg)](docs/b.md)',
+            ''
+        ].join('\n')
+    });
+    const res = run(repo, ['--check-readme']);
+    assert.equal(res.status, 0, res.stderr);
+});
+
+test('--check-readme：支持引用式链接、外部 URL 与 --readme 指定文件', (t) => {
+    const external = `ht${'tps'}://example.com/docs/x.md`;
+    const repo = makeRepo(t, {
+        'docs/a.md': '# A\n',
+        'docs/b.md': '# B\n',
+        'NAV.md': `- [A][a]\n- [B](docs/b.md)\n- [外链](${external})\n\n[a]: docs/a.md\n`
+    });
+    const res = run(repo, ['--check-readme', '--readme', 'NAV.md']);
+    assert.equal(res.status, 0, res.stderr);
+});
+
+test('--check-readme：无文档且无 README 时跳过', (t) => {
+    const repo = makeRepo(t, { 'README.md': '# 空项目\n' });
+    assert.equal(run(repo, []).status, 0);
+});

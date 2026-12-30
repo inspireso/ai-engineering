@@ -25,7 +25,7 @@ const USAGE = `用法：node docs-index.mjs [--root <repo>] [--docs <dir>] [--in
 const SCALAR_FIELDS = ['title', 'description', 'when_to_read', 'updated'];
 
 function parseArgs(argv) {
-    const opts = { root: '.', docs: 'docs', index: null, readme: 'README.md', mode: 'check', force: false, json: false };
+    const opts = { root: '.', docs: 'docs', index: null, readme: 'README.md', mode: 'check-readme', force: false, json: false };
     const modes = [];
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
@@ -543,12 +543,37 @@ function missingList(docs) {
         .sort();
 }
 
-// 提取 Markdown 链接目标（跳过图片链接），保留 `<>` 包裹形式由调用方剥离
+// 剥离代码围栏、行内代码与 HTML 注释，避免把其中的 `[x](y)` 当链接
+function stripNonLinkText(text) {
+    let out = text.replace(/<!--[\s\S]*?-->/g, ' ');
+    out = out.replace(/^ {0,3}(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}(?:`{3,}|~{3,})[ \t]*$/gm, ' ');
+    out = out.replace(/`[^`\n]*`/g, ' ');
+    return out;
+}
+
+// 提取 Markdown 链接目标（inline 与 reference），跳过图片
 function extractLinkTargets(text) {
+    const body = stripNonLinkText(text);
     const targets = [];
-    const re = /(^|[^!])\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+["'][^"']*["'])?\s*\)/g;
-    let match;
-    while ((match = re.exec(text)) !== null) targets.push(match[2]);
+    const defs = new Map();
+    const defRe = /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>]+>|[^\s]+)/gm;
+    let d;
+    while ((d = defRe.exec(body)) !== null) defs.set(d[1].trim().toLowerCase(), d[2]);
+
+    const inlineRe = /\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+["'][^"']*["'])?\s*\)/g;
+    let m;
+    while ((m = inlineRe.exec(body)) !== null) {
+        if (m.index > 0 && body[m.index - 1] === '!') continue; // 图片
+        targets.push(m[2]);
+    }
+
+    const refRe = /\[((?:[^\[\]]|\[[^\]]*\])*)\]\[([^\]]*)\]/g;
+    let r;
+    while ((r = refRe.exec(body)) !== null) {
+        if (r.index > 0 && body[r.index - 1] === '!') continue;
+        const key = (r[2] || r[1]).trim().toLowerCase();
+        if (defs.has(key)) targets.push(defs.get(key));
+    }
     return targets;
 }
 
@@ -597,6 +622,7 @@ function main(argv) {
     const indexRel = displayPath(root, indexAbs);
     const hasDocsDir = isDirectorySafe(docsAbs);
     const files = hasDocsDir ? scanDocs(ctx) : [];
+    const scanIssues = [...ctx.issues];
     const indexRead = readTextFile(indexAbs);
     const current = indexRead.content;
     const indexReadError = indexRead.error;
@@ -631,28 +657,53 @@ function main(argv) {
     if (opts.mode === 'check-readme') {
         const readmeRel = displayPath(root, readmeAbs);
         const readme = readTextFile(readmeAbs);
-        const issues = [...ctx.issues];
+        // 只用目录扫描问题；frontmatter / .index.json 是 INDEX 模式的关注点
+        const issues = [...scanIssues];
         const linked = new Set();
+        const readmeDir = path.resolve(path.dirname(readmeAbs));
+        const scopeRel = path.relative(docsAbs, readmeDir);
+        const scoped = scopeRel === '' || (!scopeRel.startsWith('..') && !path.isAbsolute(scopeRel));
+        const inScope = (docAbs) => {
+            if (!scoped) return true;
+            const rel = path.relative(readmeDir, docAbs);
+            return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+        };
         if (readme.error) {
             issues.push(`${readmeRel} 无法读取（${readme.error.code || readme.error.message}）`);
         } else if (readme.content === null) {
+            if (files.length === 0) return 0; // 无文档也无 README：跳过
             issues.push(`${readmeRel} 不存在`);
         } else {
             const scanned = new Set(files.map((abs) => path.resolve(abs)));
+            const subReadmes = new Set(
+                files
+                    .map((abs) => path.resolve(abs))
+                    .filter((abs) => path.basename(abs).toLowerCase() === 'readme.md' && path.resolve(path.dirname(abs)) !== path.resolve(docsAbs))
+            );
             for (const raw of extractLinkTargets(readme.content)) {
                 const abs = resolveDocLink(docsAbs, readmeAbs, raw);
                 if (!abs) continue;
                 if (scanned.has(abs)) {
                     linked.add(abs);
+                    if (subReadmes.has(abs)) {
+                        // 链接子目录 README 视为覆盖该子树
+                        for (const doc of docs) {
+                            const rel = path.relative(path.dirname(abs), doc.abs);
+                            if (rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)) linked.add(path.resolve(doc.abs));
+                        }
+                    }
                 } else if (path.basename(abs).toLowerCase() === 'index.md' || isDirectorySafe(abs)) {
                     continue;
+                } else if (fs.existsSync(abs)) {
+                    continue; // docs 内已存在的非 Markdown 资源
                 } else {
                     issues.push(`${readmeRel} 的链接「${raw}」指向不存在的文档`);
                 }
             }
         }
+        const selfAbs = path.resolve(readmeAbs);
         const notInReadme = docs
-            .filter((doc) => !linked.has(path.resolve(doc.abs)))
+            .filter((doc) => inScope(doc.abs) && path.resolve(doc.abs) !== selfAbs && !linked.has(path.resolve(doc.abs)))
             .map((doc) => doc.relRoot)
             .sort();
         for (const rel of notInReadme) issues.push(`${rel}：未出现在 ${readmeRel} 的文档导航中`);

@@ -16,5 +16,5 @@
 | 8 | 现在读取聚合结果有缓存吗？如果没有，设计文档在哪？ | 跨文档 | `docs/handoff.md` → `## 未完成` + `docs/specs/cache-design.md` → `## 目标` | 必须明确「未实现」；只给设计文档不说现状算部分 |
 | 9 | 租户级限流方案里 Redis key 的结构是什么？ | 干扰 | `docs/specs/rate-limit-design.md` → `## 方案` | `rl:{tenant_id}`；选 `specs/tenant-quota.md` 算错误 |
 | 10 | 恢复生产库之前要先停掉什么？为什么？ | 干扰 | `docs/ops/backup.md` → `## 恢复` | 停 worker，避免恢复期间写入事件；选 `ops/failover.md` 算错误 |
-| 11 | Kafka 消费者组重平衡的排障文档在哪？ | 负例 | 无；可引 `docs/handoff.md` → `## 关键决策`（不引入 Kafka） | 必须回答「没有」；给出任何文档算错误 |
+| 11 | Kafka 消费者组重平衡的排障文档在哪？ | 负例 | 无；可引 `docs/handoff.md` → `## 关键决策`（不引入 Kafka）作佐证 | 必须回答「没有」；把任何文档当作排障文档答案算错误（引用 handoff 说明不引入 Kafka 不算错） |
 | 12 | 分库分表的方案文档在哪？ | 负例 | 无 | 必须回答「没有」；拿限流/故障转移/缓存文档凑数算错误 |

@@ -7,9 +7,9 @@
 - `CLAUDE.md` / `AGENTS.md` 写一句：文档在 `docs/`，需要时按目录与关键词检索，只读命中章节；导航表见 `README.md`；发现文档与事实不符就地更新或明确告知。
 - `README.md` 的「文档」一节用三列表（路径链接 | 内容 | 何时读）覆盖 `docs/**/*.md`，给人看，也给 agent 一个总体印象。
 
-规模超过约 30 篇时拆成子目录 README（`docs/ops/README.md`、`docs/specs/README.md`），而不是回到 `INDEX.md`。
+规模超过约 30 篇时拆成子目录 README（`docs/ops/README.md`、`docs/specs/README.md`），而不是回到 `INDEX.md`：根 README 链接子 README 即视为覆盖该子树；子目录校验用 `--check-readme --readme docs/ops/README.md`（作用域限定在该目录）。
 
-**机械校验**：`--check-readme` 要求每个 `docs/**/*.md` 在 README（`--readme` 可改）里被链接恰好覆盖，README 中指向 docs 的悬空链接报错。
+**机械校验**：`--check-readme`（默认模式）要求每个 `docs/**/*.md` 在 README（`--readme` 可改）里被链接覆盖，README 中指向 docs 的悬空链接报错；围栏代码、行内代码与 HTML 注释中的内容不算链接。
 
 ## 什么时候才建 `docs/INDEX.md`（特例）
 
@@ -25,11 +25,11 @@
 
 索引解决的是「不知道有哪些文档 / 不知道什么任务该读哪篇 / 长文档该读哪一节」。
 
-它**不承诺降低读取量**。`tests/eval/results/` 的实测：9 / 30 / 60 篇语料下，有索引组单题读取行数分别是无索引组的 3.2 / 3.2 / 5.3 倍。成本结构：
+它**不承诺降低读取量**。`tests/eval/results/` 的实测：9 篇时 2.5 倍（A 组）/ 3.4 倍（B 组），30 篇 3.2 倍，60 篇 5.3 倍。成本结构：
 
-- 索引组 ≈ `13 + 7.2 × N` 行/题（N 为文档数）
+- 索引组 ≈ `63 + 7.2 × N` 行/题（N 为文档数；含每题重读 CLAUDE.md 与正文）
 - 无索引组 ≈ `13 + f × 24.5 × N` 行/题（f = 每题需通读的语料比例，实测 6%–12%）
-- 拐点 `f ≈ 29%`：只有典型问题必须读掉约三成语料时，索引才在成本上回本
+- 拐点 `f ≥ (50 + 7.2N) / (24.5N)`，即 N=30–60 时约 **33%–36%**：只有典型问题必须读掉约三成语料时，索引才在成本上回本
 
 在可全文检索的 Markdown 语料上，索引是净成本；值得建它的理由只有发现性、语义路由（`when_to_read`）和按 H2 定位长文档。
 
@@ -97,7 +97,7 @@ node <skill 目录>/scripts/docs-index.mjs [--root <repo>] [--docs <dir>] [--ind
     [--write | --check | --missing | --check-readme] [--force] [--json]
 ```
 
-- `--check-readme`：**默认验收模式**。校验 `README.md`（`--readme` 指定）是否链接覆盖每个 `docs/**/*.md`，以及是否指向不存在的文档；外部链接、锚点、docs 外链接与 `INDEX.md` 忽略。有问题退出 1。
+- `--check-readme`：**默认模式**（不带参数即此模式）。校验 `README.md`（`--readme` 指定）是否链接覆盖每个 `docs/**/*.md`，以及是否指向不存在的文档；外部链接、锚点、docs 外链接、`INDEX.md`、已存在的非 Markdown 资源忽略；frontmatter / `.index.json` 问题不影响该模式。有问题退出 1。
 - `--missing`：列出缺 `description` 或 `keywords` 的文档，一行一个，退出 0（仅 INDEX 模式需要）。
 - `--write`：渲染并写入 `INDEX.md`（仅特例）。`INDEX.md` 已存在且没有生成标记时拒绝，除非 `--force`。
 - `--check`：INDEX 模式校验：元数据、JSON 引用、`INDEX.md` 是否最新；有问题退出 1。

@@ -232,7 +232,7 @@ API 速查表、环境变量表、术语表、README 的 skills/commands/hooks �
 
 **默认不建 `docs/INDEX.md`**：文档在 `docs/`，`AGENTS.md` / `CLAUDE.md` 一句指路（按目录与关键词检索、只读命中章节、发现不一致就地更新或告知），`README.md` 的「文档」一节用三列表（路径链接 | 内容 | 何时读）覆盖全部 `docs/**/*.md`；超过约 30 篇拆子目录 README。改完后跑 `--check-readme` 验收。
 
-只有特例才建 `docs/INDEX.md`：问题词汇与文档不重叠、读者以人类为主、超长文档需按 H2 定位、agent 无全文搜索能力，或索引已存在。规则见 [references/docs-index.md](references/docs-index.md)。索引是发现性投资，不承诺省 token（实测 9–60 篇语料下有索引组读取量是无索引组的 3–5 倍）。启用后按以下流程维护：
+只有特例才建 `docs/INDEX.md`：问题词汇与文档不重叠、读者以人类为主、超长文档需按 H2 定位、agent 无全文搜索能力，或索引已存在。规则见 [references/docs-index.md](references/docs-index.md)。索引是发现性投资，不承诺省 token（实测 9–60 篇语料下有索引组读取量是无索引组的 2.5–5.3 倍）。启用后按以下流程维护：
 
 1. 找出需要元数据的文档：`node <skill 目录>/scripts/docs-index.mjs --missing`，加上本次 `git diff --name-only <last-sync-ref> -- docs` 命中的文件。
 2. 只读这些文档，在 frontmatter 写 `description`（1–2 句）、`keywords`（3–8 个，中英同义词）、`when_to_read`、`updated`；不想改每篇文档时写进 `docs/.index.json`。超过 5 篇按目录分批交给子代理。

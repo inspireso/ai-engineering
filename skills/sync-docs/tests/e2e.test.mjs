@@ -64,7 +64,7 @@ test('场景 1：无索引 → --write → --check 通过，且渲染幂等', (t
 test('场景 2：--missing 精确列出缺 keywords 的文档', (t) => {
     const dir = project(t);
     const target = at(dir, 'docs', 'specs', 'rate-limit-design.md');
-    fs.writeFileSync(target, fs.readFileSync(target, 'utf8').replace(/^keywords:.*\n/m, ''));
+    fs.writeFileSync(target, fs.readFileSync(target, 'utf8').replace(/^keywords:[^\r\n]*\r?\n/m, ''));
 
     const result = run(dir, '--missing');
     assert.equal(result.status, 0);
