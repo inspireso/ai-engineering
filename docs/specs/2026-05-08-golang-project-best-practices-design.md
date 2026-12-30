@@ -1,3 +1,10 @@
+---
+description: 把企业级 Go 服务的目录结构、配置管理、服务架构与 API 设计约定整理为模块化 skill 的设计文档
+keywords: [Go 项目结构, 企业级 Go, 目录布局, 服务生命周期, 配置管理, API 设计, golang, project layout]
+when_to_read: 编写或评审 golang-project-best-practices skill、确认 Go 项目结构约定时
+updated: 2026-05-08
+---
+
 # Golang 项目最佳实践 Skill 设计文档
 
 ## 概述

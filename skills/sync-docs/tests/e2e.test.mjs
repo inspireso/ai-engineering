@@ -233,3 +233,34 @@ test('场景 11：脚本不按阈值豁免，单篇文档也会要求索引', (t
     assert.equal(result.status, 1);
     assert.match(result.stderr, /INDEX\.md 不存在，请运行 --write 生成/);
 });
+
+test('场景 12：--check-readme 要求 README 导航表覆盖全部文档', (t) => {
+    const dir = project(t);
+    const docs = [
+        'docs/architecture.md',
+        'docs/glossary.md',
+        'docs/handoff.md',
+        'docs/integration-guide.md',
+        'docs/operator-runbook.md',
+        'docs/ops/alerts.md',
+        'docs/ops/backup.md',
+        'docs/specs/cache-design.md',
+        'docs/specs/rate-limit-design.md'
+    ];
+
+    const withoutTable = run(dir, '--check-readme');
+    assert.equal(withoutTable.status, 1);
+    assert.match(withoutTable.stderr, /未出现在 README\.md 的文档导航中/);
+
+    const rows = docs.map((rel) => `| [${path.basename(rel)}](${rel}) | 示例 | 需要时 |`);
+    fs.appendFileSync(
+        at(dir, 'README.md'),
+        ['', '## 文档', '', '| 文档 | 内容 | 何时读 |', '|---|---|---|', ...rows, ''].join('\n')
+    );
+    assert.equal(run(dir, '--check-readme').status, 0);
+
+    fs.appendFileSync(at(dir, 'README.md'), '- [幽灵](docs/ghost.md)\n');
+    const dangling = run(dir, '--check-readme');
+    assert.equal(dangling.status, 1);
+    assert.match(dangling.stderr, /指向不存在的文档/);
+});

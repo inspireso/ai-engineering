@@ -164,7 +164,7 @@ triggers:
 2. 对本次对话涉及的**每一个项目**：
    - 确认根目录结构
    - 枚举所有 docs（缺失也要确认）
-   - 统计 `docs/**/*.md`（排除 `INDEX.md`）；达到 [references/docs-index.md](references/docs-index.md) 的阈值或已有 `INDEX.md` 时，按该参考维护索引
+   - 统计 `docs/**/*.md`（排除 `INDEX.md`）；按 [references/docs-index.md](references/docs-index.md) 维护 README 文档导航表（默认），或特例下的 `INDEX.md`
    - 枚举 skills/ 下每个子目录的 `SKILL.md` 和 `references/*.md`（嵌套在子目录中，浅层 find 会漏掉）
    - 兜底抓散落的 .md（排除 node_modules、.git，使用足够深的层级覆盖嵌套目录）
    - 读 `README.md`、`CLAUDE.md` / `AGENTS.md`、每一个 `docs/*.md`
@@ -228,9 +228,11 @@ triggers:
 
 API 速查表、环境变量表、术语表、README 的 skills/commands/hooks 表格是高频查询的结构化信息，**必须保持「所见即最新」**。
 
-### 文档索引（docs/INDEX.md）
+### 文档导航（README 表 / INDEX）
 
-docs 达到阈值（[references/docs-index.md](references/docs-index.md)：≥ 8 篇，或 ≥ 6 篇且 ≥ 2 个子目录）或已有 `INDEX.md` 时，维护**渐进式索引**：
+**默认不建 `docs/INDEX.md`**：文档在 `docs/`，`AGENTS.md` / `CLAUDE.md` 一句指路（按目录与关键词检索、只读命中章节、发现不一致就地更新或告知），`README.md` 的「文档」一节用三列表（路径链接 | 内容 | 何时读）覆盖全部 `docs/**/*.md`；超过约 30 篇拆子目录 README。改完后跑 `--check-readme` 验收。
+
+只有特例才建 `docs/INDEX.md`：问题词汇与文档不重叠、读者以人类为主、超长文档需按 H2 定位、agent 无全文搜索能力，或索引已存在。规则见 [references/docs-index.md](references/docs-index.md)。索引是发现性投资，不承诺省 token（实测 9–60 篇语料下有索引组读取量是无索引组的 3–5 倍）。启用后按以下流程维护：
 
 1. 找出需要元数据的文档：`node <skill 目录>/scripts/docs-index.mjs --missing`，加上本次 `git diff --name-only <last-sync-ref> -- docs` 命中的文件。
 2. 只读这些文档，在 frontmatter 写 `description`（1–2 句）、`keywords`（3–8 个，中英同义词）、`when_to_read`、`updated`；不想改每篇文档时写进 `docs/.index.json`。超过 5 篇按目录分批交给子代理。
@@ -260,8 +262,8 @@ docs 达到阈值（[references/docs-index.md](references/docs-index.md)：≥ 8
 - [ ] 新增环境变量：**在 runbook 和项目根 markdown 都出现了**
 - [ ] 新增数据库表：**在 architecture 的 Data Model 和项目根 markdown 都出现了**
 - [ ] 跨项目影响：下游项目的 docs 也跟着改了
-- [ ] docs 达到索引阈值或 `docs/INDEX.md` 已存在时，`docs/INDEX.md` 存在且 `docs-index.mjs --check` 通过；每个 docs 文件在目录分组中恰好出现一次（推荐阅读顺序会额外列出），链接都存在
-- [ ] 索引元数据没有缺 `description` / `keywords`，没有把正文段落抄进索引
+- [ ] `README.md` 的「文档」导航覆盖全部 `docs/**/*.md`，`docs-index.mjs --check-readme` 通过；`AGENTS.md` / `CLAUDE.md` 指向 `docs/` 与导航表
+- [ ] 若启用 `docs/INDEX.md`：`docs-index.mjs --check` 通过；每个 docs 文件在目录分组中恰好出现一次（推荐阅读顺序会额外列出），链接都存在；元数据没有缺 `description` / `keywords`，没有把正文段落抄进索引
 - [ ] 没有相对时间遗留（「今天」「昨天」「刚刚」「最近」「上周」「today」「yesterday」「recently」清零）
 
 哪条打不了勾，**回去补**。不要因为「差不多了」就跳过这一步——这是这个 skill 的灵魂。
@@ -305,5 +307,5 @@ docs 达到阈值（[references/docs-index.md](references/docs-index.md)：≥ 8
 ## 参考资料
 
 - **[references/sync-matrix.md](references/sync-matrix.md)** — 完整的「变更类型 → 要改哪些文件」映射表
-- **[references/agent-paths.md](references/agent-paths.md)** — Claude Code / Codex / OpenCode 各自的记忆与配置路径速查
-- **[references/docs-index.md](references/docs-index.md)** — `docs/INDEX.md` 的阈值、元数据 schema、脚本用法与增量流程
+- **[references/agent-paths.md](references/agent-paths.md)** — Claude Code / Codex / OpenClaw / OpenCode 各自的记忆与配置路径速查
+- **[references/docs-index.md](references/docs-index.md)** — README 文档导航表与按需 INDEX 的规则、元数据 schema、脚本用法与增量流程

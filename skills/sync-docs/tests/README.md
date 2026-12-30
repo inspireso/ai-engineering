@@ -28,6 +28,7 @@ node --test skills/sync-docs/scripts/docs-index.test.mjs   # 脚本级单测
 | 9 | **已知缺口**：删除 L0 指针后 `--check` 仍通过 |
 | 10 | **已知缺口**：泛词 `keywords` 也能通过 |
 | 11 | 脚本不按阈值豁免，单篇文档也要求索引 |
+| 12 | `--check-readme`：README 导航表覆盖全部文档；悬空链接报错 |
 
 场景 9、10 断言的是当前行为，用来锁住缺口：修复后请把断言改为期望失败。
 

@@ -72,6 +72,14 @@ ai-engineering/
 │   └── upgrade.ps1
 ```
 
+## 文档
+
+| 文档 | 内容 | 何时读 |
+|---|---|---|
+| [golang-project-best-practices 设计文档](docs/specs/2026-05-08-golang-project-best-practices-design.md) | `golang-project-best-practices` skill 的设计：目录结构、配置管理、服务架构、API 设计四个模块 | 修改或评审该 skill 时 |
+
+> 超过约 30 篇时拆子目录 README，不默认建 `docs/INDEX.md`（规则见 `skills/sync-docs/references/docs-index.md`）。
+
 ## 包含内容
 
 ### Commands
@@ -94,7 +102,7 @@ ai-engineering/
 | `java-best-practices` | Java 最佳实践（工具类优先级、包结构分层、RESTful 与 Redis 规约、编码规范） |
 | `refactor` | 代码重构（保持行为不变的前提下简化、清理、去重） |
 | `refactor-analysis` | 重构影响分析（跨文件依赖检查） |
-| `sync-docs` | 知识库洁癖级同步（CLAUDE.md、README、docs/、记忆审查；docs 多时维护 `docs/INDEX.md` 渐进式索引） |
+| `sync-docs` | 知识库洁癖级同步（CLAUDE.md、README、docs/、记忆审查；默认维护 README 文档导航表，按需启用 `docs/INDEX.md`） |
 | `using-inspire-framework` | Inspireso Framework 开发指南（实体、服务、查询、事件） |
 
 > TDD 流程由 superpowers 的 `test-driven-development` 提供；Java/Maven 的具体约定（工具类优先级、包结构、框架模式）见 `java-best-practices` 与 `using-inspire-framework`。
@@ -115,8 +123,12 @@ Windows 行为：`/tmp` 自动批准关闭，`rm` 统一走 `Bash(rm:*)` 权限�
 
 ## 支持的 AI 工具
 
-| 工具 | 模式 |
-|------|------|
-| Claude Code | 插件（推荐）或子模块 |
-| Trae | 子模块（实验性） |
-| Qoder | 子模块（实验性） |
+| 工具 | 模式 | 覆盖内容 |
+|------|------|----------|
+| Claude Code | 插件（推荐）或子模块 | `AGENTS.md`、commands、skills、hooks、settings.json |
+| Trae | 子模块（实验性） | `AGENTS.md`、commands、skills；不含 hooks / settings |
+| Qoder | 子模块（实验性） | `AGENTS.md`、commands、skills；不含 hooks / settings |
+
+安装脚本的 `--tool` 取值即上表三项（`scripts/install.sh`、`scripts/install.ps1`）。Trae / Qoder 的目录读取机制尚未验证，故标注实验性。
+
+Codex / OpenCode / OpenClaw **没有安装脚本**：`skills/sync-docs/references/agent-paths.md` 只提供这三者的记忆与配置路径参考，接入需手动把 `skills/` 放到对应目录（OpenCode 会扫描 `.claude/skills/`，OpenClaw 需单独的 `~/.openclaw/skills/`）。

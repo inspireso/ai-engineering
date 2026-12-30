@@ -794,3 +794,97 @@ test('--json 模式下超 200 行警告写 stderr，不污染 stdout JSON', (t) 
     assert.ok(check.stderr.includes('警告：索引超过 200 行'));
     assert.equal(JSON.parse(check.stdout).ok, true);
 });
+
+test('--check-readme：README 导航表覆盖全部文档时通过', (t) => {
+    const repo = makeRepo(t, {
+        'docs/architecture.md': '# 架构\n\n## 分层\n',
+        'docs/specs/foo.md': '# Foo\n\n## 约定\n',
+        'README.md': [
+            '# 项目',
+            '',
+            '| 文档 | 内容 | 何时读 |',
+            '|---|---|---|',
+            '| [架构](docs/architecture.md) | 分层 | 改跨模块调用 |',
+            '| [Foo 规范](<docs/specs/foo.md>) | 接口约定 | 改接口 |',
+            ''
+        ].join('\n')
+    });
+
+    const res = run(repo, ['--check-readme']);
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(res.stderr, '');
+
+    const json = run(repo, ['--check-readme', '--json']);
+    assert.equal(json.status, 0);
+    assert.deepEqual(JSON.parse(json.stdout), {
+        ok: true,
+        docs: ['docs/architecture.md', 'docs/specs/foo.md'],
+        missing: [],
+        issues: []
+    });
+});
+
+test('--check-readme：漏列文档与悬空链接分别报错', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': '# A\n',
+        'docs/specs/b.md': '# B\n',
+        'README.md': '- [A](docs/a.md)\n- [Ghost](docs/ghost.md)\n'
+    });
+
+    const res = run(repo, ['--check-readme']);
+    assert.equal(res.status, 1);
+    assert.ok(res.stderr.includes('docs/specs/b.md：未出现在 README.md 的文档导航中'));
+    assert.ok(res.stderr.includes('README.md 的链接「docs/ghost.md」指向不存在的文档'));
+
+    const json = run(repo, ['--check-readme', '--json']);
+    assert.equal(json.status, 1);
+    assert.deepEqual(Object.keys(JSON.parse(json.stdout)).sort(), ['docs', 'issues', 'missing', 'ok']);
+    assert.deepEqual(JSON.parse(json.stdout).missing, ['docs/specs/b.md']);
+});
+
+test('--check-readme：忽略外部 URL、锚点、docs 外链接与 INDEX.md', (t) => {
+    const repo = makeRepo(t, {
+        'docs/a.md': '# A\n',
+        'docs/INDEX.md': '# 索引\n',
+        'scripts/install.sh': '#!/bin/sh\n',
+        'README.md': [
+            '- [A](docs/a.md)',
+            '- [索引](docs/INDEX.md)',
+            '- [安装](scripts/install.sh)',
+            '- [跳转](#install)',
+            '- [目录](docs/)',
+            '![图](docs/assets/x.png)',
+            ''
+        ].join('\n')
+    });
+
+    const res = run(repo, ['--check-readme']);
+    assert.equal(res.status, 0, res.stderr);
+});
+
+test('--check-readme：README 缺失时失败并列出全部文档', (t) => {
+    const repo = makeRepo(t, { 'docs/a.md': '# A\n' });
+    const res = run(repo, ['--check-readme', '--json']);
+    assert.equal(res.status, 1);
+    const out = JSON.parse(res.stdout);
+    assert.equal(out.ok, false);
+    assert.deepEqual(out.missing, ['docs/a.md']);
+    assert.ok(out.issues.some((issue) => issue.includes('README.md 不存在')));
+});
+
+test('--check-readme：与其他模式互斥', (t) => {
+    const repo = makeRepo(t, { 'docs/a.md': '# A\n' });
+    const res = run(repo, ['--write', '--check-readme']);
+    assert.equal(res.status, 1);
+    assert.ok(res.stderr.includes('只能指定一个'));
+});
+
+test('--check-readme：文档为空时仍校验 README 悬空链接', (t) => {
+    const repo = makeRepo(t, {
+        'docs/keep/.gitkeep': '',
+        'README.md': '- [Ghost](docs/ghost.md)\n'
+    });
+    const res = run(repo, ['--check-readme']);
+    assert.equal(res.status, 1);
+    assert.ok(res.stderr.includes('指向不存在的文档'));
+});

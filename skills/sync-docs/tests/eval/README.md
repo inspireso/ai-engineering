@@ -53,3 +53,4 @@
 ## 历史结果
 
 - [`results/2026-12-28-quick-screen.md`](results/2026-12-28-quick-screen.md)：A / B / baseline 各 12 次
+- [`results/2026-12-30-breakeven.md`](results/2026-12-30-breakeven.md)：N=30 / N=60 有索引 vs 无索引，得出 f ≈ 29% 的拐点条件；据此改为默认建 README 导航表，索引只在特例启用

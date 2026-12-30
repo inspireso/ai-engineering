@@ -3,8 +3,8 @@
  * docs-index.mjs — 扫描 docs 下的 Markdown 元数据，校验并生成文档索引。
  *
  * 用法：
- *   node docs-index.mjs [--root <repo>] [--docs <dir>] [--index <file>]
- *       [--write | --check | --missing] [--force] [--json]
+ *   node docs-index.mjs [--root <repo>] [--docs <dir>] [--index <file>] [--readme <file>]
+ *       [--write | --check | --missing | --check-readme] [--force] [--json]
  *
  * 契约见 skills/sync-docs/references/docs-index.md。
  * 仅使用 Node 标准库，支持 macOS / Linux / Windows。
@@ -19,23 +19,23 @@ const MAX_SECTIONS = 8;
 const MAX_INDEX_LINES = 200;
 const FALLBACK = '（待补充）';
 
-const USAGE = `用法：node docs-index.mjs [--root <repo>] [--docs <dir>] [--index <file>]
-    [--write | --check | --missing] [--force] [--json]`;
+const USAGE = `用法：node docs-index.mjs [--root <repo>] [--docs <dir>] [--index <file>] [--readme <file>]
+    [--write | --check | --missing | --check-readme] [--force] [--json]`;
 
 const SCALAR_FIELDS = ['title', 'description', 'when_to_read', 'updated'];
 
 function parseArgs(argv) {
-    const opts = { root: '.', docs: 'docs', index: null, mode: 'check', force: false, json: false };
+    const opts = { root: '.', docs: 'docs', index: null, readme: 'README.md', mode: 'check', force: false, json: false };
     const modes = [];
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
-        if (arg === '--write' || arg === '--check' || arg === '--missing') {
+        if (arg === '--write' || arg === '--check' || arg === '--missing' || arg === '--check-readme') {
             modes.push(arg.slice(2));
         } else if (arg === '--force') {
             opts.force = true;
         } else if (arg === '--json') {
             opts.json = true;
-        } else if (arg === '--root' || arg === '--docs' || arg === '--index') {
+        } else if (arg === '--root' || arg === '--docs' || arg === '--index' || arg === '--readme') {
             const value = argv[++i];
             if (value === undefined) throw new Error(`缺少 ${arg} 的参数值`);
             opts[arg.slice(2)] = value;
@@ -45,7 +45,7 @@ function parseArgs(argv) {
             throw new Error(`未知参数：${arg}`);
         }
     }
-    if (new Set(modes).size > 1) throw new Error('--write、--check、--missing 只能指定一个');
+    if (new Set(modes).size > 1) throw new Error('--write、--check、--missing、--check-readme 只能指定一个');
     if (modes.length) opts.mode = modes[0];
     return opts;
 }
@@ -543,6 +543,33 @@ function missingList(docs) {
         .sort();
 }
 
+// 提取 Markdown 链接目标（跳过图片链接），保留 `<>` 包裹形式由调用方剥离
+function extractLinkTargets(text) {
+    const targets = [];
+    const re = /(^|[^!])\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+["'][^"']*["'])?\s*\)/g;
+    let match;
+    while ((match = re.exec(text)) !== null) targets.push(match[2]);
+    return targets;
+}
+
+// 把 README 里的链接解析为 docs 内的绝对路径；外部链接、锚点与 docs 外路径返回 null
+function resolveDocLink(docsAbs, readmeAbs, raw) {
+    let target = raw.trim();
+    if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1).trim();
+    target = target.split('#')[0].split('?')[0];
+    if (target === '' || target.startsWith('/') || target.startsWith('//') || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(target)) return null;
+    let decoded = target;
+    try {
+        decoded = decodeURIComponent(target);
+    } catch {
+        // 非法转义按原文处理
+    }
+    const abs = path.resolve(path.dirname(readmeAbs), decoded);
+    const rel = path.relative(docsAbs, abs);
+    if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+    return abs;
+}
+
 function printJson(payload) {
     process.stdout.write(`${JSON.stringify(payload)}\n`);
 }
@@ -563,6 +590,7 @@ function main(argv) {
     const root = path.resolve(opts.root);
     const docsAbs = path.resolve(root, opts.docs);
     const indexAbs = opts.index ? path.resolve(root, opts.index) : path.join(docsAbs, 'INDEX.md');
+    const readmeAbs = path.resolve(root, opts.readme);
     const ctx = { root, docsAbs, indexAbs, issues: [] };
 
     const docsRel = displayPath(root, docsAbs);
@@ -575,7 +603,7 @@ function main(argv) {
     // 已有生成索引时，即使文档被删空也要继续校验/重写，避免失效链接永久留存
     const hasGeneratedIndex = current !== null && current.includes(MARKER);
 
-    if (files.length === 0 && !hasGeneratedIndex && !indexReadError) {
+    if (files.length === 0 && !hasGeneratedIndex && !indexReadError && opts.mode !== 'check-readme') {
         const payload = { ok: true, docs: [], missing: [], issues: [] };
         if (opts.json) {
             printJson(payload);
@@ -598,6 +626,43 @@ function main(argv) {
             for (const issue of ctx.issues) process.stderr.write(`${issue}\n`);
         }
         return 0;
+    }
+
+    if (opts.mode === 'check-readme') {
+        const readmeRel = displayPath(root, readmeAbs);
+        const readme = readTextFile(readmeAbs);
+        const issues = [...ctx.issues];
+        const linked = new Set();
+        if (readme.error) {
+            issues.push(`${readmeRel} 无法读取（${readme.error.code || readme.error.message}）`);
+        } else if (readme.content === null) {
+            issues.push(`${readmeRel} 不存在`);
+        } else {
+            const scanned = new Set(files.map((abs) => path.resolve(abs)));
+            for (const raw of extractLinkTargets(readme.content)) {
+                const abs = resolveDocLink(docsAbs, readmeAbs, raw);
+                if (!abs) continue;
+                if (scanned.has(abs)) {
+                    linked.add(abs);
+                } else if (path.basename(abs).toLowerCase() === 'index.md' || isDirectorySafe(abs)) {
+                    continue;
+                } else {
+                    issues.push(`${readmeRel} 的链接「${raw}」指向不存在的文档`);
+                }
+            }
+        }
+        const notInReadme = docs
+            .filter((doc) => !linked.has(path.resolve(doc.abs)))
+            .map((doc) => doc.relRoot)
+            .sort();
+        for (const rel of notInReadme) issues.push(`${rel}：未出现在 ${readmeRel} 的文档导航中`);
+        const ok = issues.length === 0;
+        if (opts.json) {
+            printJson({ ok, docs: docPaths, missing: notInReadme, issues });
+        } else {
+            for (const issue of issues) process.stderr.write(`${issue}\n`);
+        }
+        return ok ? 0 : 1;
     }
 
     if (opts.mode === 'write') {
